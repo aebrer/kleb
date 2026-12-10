@@ -224,4 +224,10 @@ real complaints corpora. Worth its own research pass later.
   Titan 2 as a minimum baseline; Drew is the arbiter on latency/battery taste and feel.
   Ruled out of scope for the map: the pre-release conditioning idea, monetization, distribution,
   and work beyond the three target devices. Core-issue framing recorded above; GLOSSARY.md
-  started. The Open questions section below is superseded by the map's tickets and fog.
+  started. The Open questions section below is superseded by the map's tickets and fog.- 2026-12-10 (wayfinder prototype): resolved map ticket #8 with a throwaway Android
+  prototype (branch `prototype/op11-latency`, never merged): per-word-boundary
+  two-choice commit (one forward pass + two-token argmax) measured on the OnePlus 11 —
+  Qwen3-0.6B Q4 median 410 ms/commit, 1.7B-class 1.3–1.5 s; cold load 0.4–0.6 s;
+  battery not measured (OxygenOS 16 blocks current/level sensors; accepted as
+  prototype constraint, optimization deferred). Measurements feed the
+  default-model and behavior-contract decisions.

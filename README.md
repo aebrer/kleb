@@ -1,4 +1,7 @@
-# system1-keyboard
+# kleb
+
+**kleb** — from German *kleben*, "to stick": a keyboard that sticks to your words. The name is also
+an homage to Dreb, the open coding agent co-developing this project.
 
 An Android keyboard fork with one added layer: a **System 1 decision model** that sits on top of
 autocorrect. At each word-replacement decision it scans the surrounding context and decides whether
@@ -9,7 +12,8 @@ correctly typed words with annoying wrong ones.
 framing is explicitly a "System 1 model" / decision-model type — not a system-local model. Drew's
 assessment is that this does not already exist (see Prior art below for what the search turned up).
 
-**Status:** initial research only. No fork chosen yet, no code.
+**Status:** initial research only. No fork chosen yet, no code. The repo license will follow the
+fork-base decision (see Distribution and licensing intent).
 
 ## The idea, precisely
 
@@ -177,8 +181,6 @@ real complaints corpora. Worth its own research pass later.
   keeping weights separable also keeps a GPL fork obligation from reaching the model.
 - Distribution: Google Play (paid/donation tier, review + typed-content privacy declarations) vs
   direct sale vs F-Droid (free only — incompatible with a donation tier).
-- Name: TBD — `system1-keyboard` is a working placeholder; an earlier discussion framed the idea
-  as the "keyboard-veto idea".
 
 ## Research log
 
@@ -196,3 +198,6 @@ real complaints corpora. Worth its own research pass later.
   zero-config UX, power users substitute their own models via a pluggable interface
   (future-proofing without ongoing effort). Noted that this favors an importable model format
   (GGUF/llama.cpp pattern FUTO already ships).
+- 2026-12-09 (name): project named **kleb** — German *kleben* ("to stick"), suggested by a German
+  friend, plus an homage to Dreb the co-developer. Folder and repo renamed accordingly; repo made
+  public on GitHub.

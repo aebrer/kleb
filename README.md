@@ -181,6 +181,10 @@ real complaints corpora. Worth its own research pass later.
   keeping weights separable also keeps a GPL fork obligation from reaching the model.
 - Distribution: Google Play (paid/donation tier, review + typed-content privacy declarations) vs
   direct sale vs F-Droid (free only — incompatible with a donation tier).
+- **Pre-release (not MVP): conditioning the System 1 model on past human-fixed corrections**
+  (Drew, 2026-12-09) — "pre-prompt ... or something like that"; mechanism undecided. Candidate
+  signals already exist in the keyboard lineage: revert/undo tracking (`StatsUtils.onRevertAutoCorrect`
+  in HeliBoard's commit path) and personal dictionaries.
 
 ## Research log
 
@@ -201,3 +205,7 @@ real complaints corpora. Worth its own research pass later.
 - 2026-12-09 (name): project named **kleb** — German *kleben* ("to stick"), suggested by a German
   friend, plus an homage to Dreb the co-developer. Folder and repo renamed accordingly; repo made
   public on GitHub.
+- 2026-12-09 (post-public): Drew noted a pre-release task, not for the MVP: figure out how to
+  pre-prompt the System 1 model with past human-fixed corrections ("or something like that";
+  mechanism open). Recorded under Open questions with candidate data sources from the keyboard
+  lineage.

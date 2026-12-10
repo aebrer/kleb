@@ -215,3 +215,13 @@ real complaints corpora. Worth its own research pass later.
   pre-prompt the System 1 model with past human-fixed corrections ("or something like that";
   mechanism open). Recorded under Open questions with candidate data sources from the keyboard
   lineage.
+- 2026-12-10 (wayfinder charting): charted the route from research fog to a decision-complete MVP
+  plan as wayfinder map [#1](https://github.com/aebrer/kleb/issues/1) with 11 child tickets.
+  Settled with Drew during charting: HeliBoard confirmed as fork base; veto-only granularity
+  (typed word vs the single suggested correction); System 1 LLM route via GGUF/llama.cpp
+  ("classical ML would have solved this by now if they could have"); open weights for the default
+  model; build/validate on the OnePlus 11 with future-proofing to the weaker of Razr 2025 /
+  Titan 2 as a minimum baseline; Drew is the arbiter on latency/battery taste and feel.
+  Ruled out of scope for the map: the pre-release conditioning idea, monetization, distribution,
+  and work beyond the three target devices. Core-issue framing recorded above; GLOSSARY.md
+  started. The Open questions section below is superseded by the map's tickets and fog.

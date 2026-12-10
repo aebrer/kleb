@@ -30,6 +30,12 @@ Why "System 1": fast, cheap, one decision per word boundary, in the intuitive-ju
 not a slow deliberative pass. It runs at word-commit time (space, punctuation, enter), not per
 keystroke, which bounds the latency budget.
 
+**The core issue, precisely (Drew, 2026-12-10):** sometimes a *valid but rare* word gets typed —
+rare precisely because the typist knows it — and autocorrect replaces it against their will with a
+more popular word they didn't want. Not okay. The context clues around the word likely give enough
+information for a System 1 model to know the user *already* typed the correct word. The decision is
+always **user-typed word vs the single suggested correction** — that is the layer's whole job.
+
 ## Model distribution (Drew, 2026-12-09)
 
 Simple UX out of the box: the app ships with **default weights** and works with zero configuration.

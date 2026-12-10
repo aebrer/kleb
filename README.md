@@ -4,9 +4,9 @@
 an homage to Dreb, the open coding agent co-developing this project.
 
 An Android keyboard fork with one added layer: a **System 1 decision model** that sits on top of
-autocorrect. At each word-replacement decision it scans the surrounding context and decides whether
-the replacement is appropriate — the goal is to stop autocorrect from replacing completely valid,
-correctly typed words with annoying wrong ones.
+autocorrect. After autocorrect swaps a word, it scans the surrounding context and decides whether
+the swap was right — the goal is to undo autocorrect replacing completely valid, correctly typed
+words with annoying wrong ones (its false positives).
 
 **Origin:** captured as a voice note on 2026-12-09, recorded and corrected the same day. Drew's
 framing is explicitly a "System 1 model" / decision-model type — not a system-local model. Drew's
@@ -21,14 +21,17 @@ Normal autocorrect pipeline: typed word → candidate suggestions → a replacem
 (silently, with a visual flash) when the user hits a separator. The replacement decision is made
 from score thresholds and dictionary statistics alone.
 
-The added layer changes exactly one thing: **before a replacement is committed, a decision model
-gets the typed word, the proposed replacement, and the surrounding context, and answers whether
-the replacement is appropriate.** If not, the typed word stands. It is a veto/rerank layer, not a
-replacement of the suggestion engine — the existing autocorrect keeps doing its job for real typos.
+The added layer changes exactly one thing: **after autocorrect swaps a typed word for a suggested
+correction, a decision model judges whether that swap was right — typed word vs the single
+correction, with the surrounding context — and if the swap was wrong, kleb undoes it, restoring the
+typed word.** It is an undo layer on top of the suggestion engine, not a replacement of it:
+autocorrect keeps doing its job for real typos, and kleb cleans up the false positives. The
+judgment runs in the background after the swap, not on the keystroke path, so typing never waits
+on the model.
 
 Why "System 1": fast, cheap, one decision per word boundary, in the intuitive-judgment sense —
-not a slow deliberative pass. It runs at word-commit time (space, punctuation, enter), not per
-keystroke, which bounds the latency budget.
+not a slow deliberative pass. It runs after the word is committed, as context arrives — off the typing critical
+path — so the user can type fast and check at the end.
 
 **The core issue, precisely (Drew, 2026-12-10):** sometimes a *valid but rare* word gets typed —
 rare precisely because the typist knows it — and autocorrect replaces it against their will with a
@@ -39,9 +42,10 @@ always **user-typed word vs the single suggested correction** — that is the la
 ## Model distribution (Drew, 2026-12-09)
 
 Simple UX out of the box: the app ships with **default weights** and works with zero configuration.
-Power users can **substitute their own models** — the pluggable model interface is part of the
-design, not a later retrofit. This future-proofs the project (better models, community
-fine-tunes, language coverage) without ongoing effort on our part.
+We control the prompt; the only thing a power user changes is the **model**, and substitution
+happens in code — the interface is kept easy to swap, so people who want a different model build
+their own fork rather than use an in-app picker (Drew, 2026-12-10). This future-proofs the project
+(better models, community fine-tunes, language coverage) without ongoing effort on our part.
 
 ## Target devices (Drew, 2026-12-09)
 
@@ -57,7 +61,7 @@ Implications so far:
   all of them via CPU (llama.cpp-class runtime) without needing NPU acceleration.
 - The weakest link is the Razr **if** it's the base Dimensity 7400X model — model sizing should be
   set by that device unless Drew means the Plus/Ultra.
-- The Titan is a physical-keyboard device: the veto layer must hook whichever path actually
+- The Titan is a physical-keyboard device: the undo layer must hook whichever path actually
   processes hardware-key text input there (Unihertz's own keyboard software vs the active soft
   IME), or the Titan only benefits when the soft keyboard is in use. Needs verification on-device.
 
@@ -113,7 +117,10 @@ well-contained seam:
 
 - `helium314.keyboard.latin.inputlogic.InputLogic#commitCurrentAutoCorrection` — the exact point
   where a composed word is committed: if `mWordComposer.getAutoCorrectionOrNull()` is non-null,
-  the suggestion replaces the typed word. **This is the natural hook for the veto layer.**
+  the suggestion replaces the typed word. **This is where kleb observes each swap and tracks the
+  typed word vs the correction for a later undo.** (Undoing reverts text *after* this point —
+  whether an Android IME can reliably do that, several words later, is an open feasibility
+  question, not settled by this trace.)
 - `helium314.keyboard.latin.utils.AutoCorrectionUtils#suggestionExceedsThreshold` — the current
   decision logic (normalized-score threshold, `isAppropriateForAutoCorrection` flag, whitelist).
   Contains a telling TODO from upstream: *"when the normalized score of the first suggestion is
@@ -133,17 +140,19 @@ The same seam exists in raw AOSP LatinIME and FUTO (FUTO wraps it in a
 ## Prior art — does this exist?
 
 Searched 2026-12-09. **No product found that does exactly this** (a context-scanning decision
-model vetoing autocorrect replacements at the decision point), consistent with Drew's assessment.
-Caveat: absence of evidence in a search, not proof of absence. Closest known things:
+model that undoes autocorrect's unwanted replacements after the fact), consistent with Drew's
+assessment. Caveat: absence of evidence in a search, not proof of absence. Closest known things:
 
-- **Gboard**: undo-autocorrect-on-backspace (reactive recovery after the fact, not a decision
-  model) and "smart completion". Not this.
+- **Gboard**: undo-autocorrect-on-backspace — reactive recovery after the fact, but
+  *user-triggered* (you press backspace), not a decision model. kleb's undo is *automatic*: the
+  model judges the swap wrong and reverts it unasked. Different agency, similar timing. Also
+  "smart completion" — not this.
 - **FUTO Keyboard**: on-device transformer LM used to make autocorrect *smarter* (generation-side
-  quality), not to veto replacements (decision-side). Not this, though it is the best proof that
+  quality), not to undo unwanted replacements (decision-side). Not this, though it is the best proof that
   on-device NN inference in a keyboard is practical.
 - **Academic**: context-aware neural spelling correction (e.g., EMNLP 2020 Findings,
   arXiv:2011.06642) corrects typos in documents using context — different problem shape: they
-  fix misspellings, Drew's layer decides whether to *leave correctly typed words alone*.
+  fix misspellings; Drew's layer undoes autocorrect's unwanted replacement of a correctly typed word.
 - **Existing mitigations users resort to**: personal dictionaries, whitelists, disabling
   autocorrect, long-press-to-keep-typed-word. All manual, none automatic.
 
@@ -176,12 +185,17 @@ real complaints corpora. Worth its own research pass later.
 - **Which Razr 2025 variant?** Base (Dimensity 7400X) vs Plus (SD 8s Gen 3) vs Ultra (SD 8 Elite)
   changes the model-sizing headroom significantly.
 - **Titan hardware-key input path:** how does text from the physical QWERTY keyboard flow on the
-  Titan 2 Elite Pro — through the active soft IME (where the veto layer would live) or through
+  Titan 2 Elite Pro — through the active soft IME (where the undo layer would live) or through
   Unihertz's own keyboard software? Determines whether the Titan benefits at all without extra work.
 - Fork base choice: HeliBoard (GPL-3.0) vs FlorisBoard (Apache-2.0) — Drew's open-source-first
   stance points at HeliBoard; confirm the final pick before forking.
-- Decision granularity: veto only, or veto + rerank (could the layer also reorder candidates)?
-- Where the model lives: JVM-side Kotlin (simplest) vs native (latency).
+- Decision granularity: **settled — undo only** (typed word vs its single correction; no rerank).
+  Revised 2026-12-10 from "veto only" (see research log).
+- Where the undo layer's code lives: inference is native (llama.cpp); the open question is the
+  orchestration/threading for a *background* undo (ticket #9, reframed 2026-12-10).
+- **Undo mechanism feasibility (gating):** can an Android IME revert a word already committed to
+  the app — several words later, mid-composition? Android keyboards don't naturally edit committed
+  text; this gates the whole undo model and needs validation (ticket #11).
 - Default-weights licensing: open weights vs otherwise — Drew's call. The pluggable
   default-weights-plus-substitution design itself is settled (see Model distribution above);
   keeping weights separable also keeps a GPL fork obligation from reaching the model.
@@ -231,3 +245,13 @@ real complaints corpora. Worth its own research pass later.
   battery not measured (OxygenOS 16 blocks current/level sensors; accepted as
   prototype constraint, optimization deferred). Measurements feed the
   default-model and behavior-contract decisions.
+- 2026-12-10 (wayfinder, veto→undo reframing): grilling the runtime-placement ticket (#9) surfaced
+  a correction to the core mechanism. kleb is **not** a pre-commit veto (decide at the swap; typed
+  word stands). It is an **undo**: autocorrect swaps immediately, kleb judges the swap in the
+  background as context arrives, and reverts the false positives (typed word vs its single
+  correction; no rerank). Rationale (Drew): the user types fast and checks at the end, so the undo
+  can sit off the critical path (pace) and use post-swap context — the next word — that an
+  at-the-swap veto never could. "It is ONLY an undo and ONLY about reducing false positives."
+  This supersedes the "veto" framing across README/GLOSSARY/map and reframes tickets #9/#10/#11.
+  It also raises a gating feasibility question the veto framing never had: whether an Android IME
+  can revert text already committed to the app (several words later) — to be validated under #11.

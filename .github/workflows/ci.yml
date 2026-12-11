@@ -43,6 +43,31 @@ jobs:
           key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
           restore-keys: robolectric-${{ runner.os }}-
 
+      # Robolectric's runtime resolver fetches the android-all-instrumented jar
+      # (~213 MB; sdk=36 per robolectric.properties) from the test JVM on first
+      # use — on CI that fetch stalled in silence and hung the test task (runs
+      # 48858957088, 48869155518, 48871669945). Pre-fetch over the runner's
+      # normal network into the Maven-local layout the resolver checks first;
+      # the cache step above keeps it warm across runs. The cache key changes
+      # with app/build.gradle.kts; if a future Robolectric bump wants a
+      # different version, the resolver falls back to its runtime fetch.
+      - name: Pre-fetch Robolectric android-all jar
+        timeout-minutes: 4
+        run: |
+          set -eu
+          v="16-robolectric-13921718-i7"
+          a="android-all-instrumented-$v"
+          dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
+          base="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$v/$a"
+          mkdir -p "$dir"
+          for ext in jar pom jar.sha512 pom.sha512; do
+            if [ ! -f "$dir/$a.$ext" ]; then
+              echo "fetching $a.$ext"
+              curl -fsSL --retry 3 --max-time 240 -o "$dir/$a.$ext" "$base.$ext"
+            fi
+          done
+          ls -la "$dir"
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 

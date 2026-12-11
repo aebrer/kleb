@@ -133,6 +133,12 @@ tasks.withType<Test>().configureEach {
     // task in silence for ~53 min (run 48858957088). 2g is free headroom on a
     // 16 GB runner and stabilized the suite locally (round-3 review).
     maxHeapSize = "2g"
+    // Per-test progress: without it a hung test task is indistinguishable from
+    // a slow one — the last "passed" line pinpoints the hang (three CI runs
+    // ended in total silence).
+    testLogging {
+        events("passed", "failed", "skipped")
+    }
     if (name == "testDebugUnitTest") {
         filter {
             excludeTestsMatching("helium314.keyboard.CharacterIteratorTest.lastGraphemeFails")

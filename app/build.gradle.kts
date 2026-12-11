@@ -128,6 +128,11 @@ android {
 // It is not a check of kleb code — revisit if kleb adopts its own doc-link
 // strategy.
 tasks.withType<Test>().configureEach {
+    // The vendored async-dictionary coroutines throw NPEs on the test worker's
+    // dispatcher threads at the 512m default heap — on CI that hung the test
+    // task in silence for ~53 min (run 48858957088). 2g is free headroom on a
+    // 16 GB runner and stabilized the suite locally (round-3 review).
+    maxHeapSize = "2g"
     if (name == "testDebugUnitTest") {
         filter {
             excludeTestsMatching("helium314.keyboard.CharacterIteratorTest.lastGraphemeFails")

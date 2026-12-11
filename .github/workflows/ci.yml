@@ -25,6 +25,12 @@ jobs:
           distribution: 'temurin'
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Default policy saves Gradle state only from main-branch jobs, so
+          # PR runs stay cold forever and the 6-minute test budget (AGENTS.md)
+          # is unreachable on cold compiles. Same-repo PR runs may write
+          # caches (GitHub scopes them to the branch/PR).
+          cache-read-only: false
 
       # Robolectric downloads its android-all-instrumented jars (~400 MB) into
       # ~/.m2 at test runtime — outside the Gradle user home that setup-gradle

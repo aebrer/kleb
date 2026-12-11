@@ -58,7 +58,20 @@ $stackTrace
 Last log:
 ${Log.getLog(100).joinToString("\n")}
 """)
-        defaultUncaughtExceptionHandler!!.uncaughtException(t, e)
+        // kleb: chain null-safely. A bare JVM (unit-test workers) has no
+        // previous uncaught-exception handler; `!!` NPE'd here, and that NPE
+        // escaped into the kotlinx-coroutines machinery, killing the worker
+        // thread mid-cleanup. The failed coroutine then never reached a
+        // terminal state, wedging App.onCreate's runBlocking { jobs.joinAll() }
+        // on the simulated main thread and hanging the whole Robolectric suite
+        // on CI — taking the original exception down with it. Print it instead
+        // (matching the JVM's implicit default behavior when no handler is set).
+        val handler = defaultUncaughtExceptionHandler
+        if (handler != null) {
+            handler.uncaughtException(t, e)
+        } else {
+            e.printStackTrace()
+        }
     }
 
     private fun writeCrashReportToFile(text: String) {

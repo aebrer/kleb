@@ -115,6 +115,30 @@ android {
     }
 }
 
+// kleb: upstream marks known-failing tests (names ending in "Fails", documenting
+// upstream bugs/limitations such as HeliBoard#214) and skips them in CI via the
+// runTests build type's guard. AGP 9.1.1 generates no unit-test task for custom
+// build types (testRunTestsUnitTest does not exist), so kleb excludes those
+// tests from testDebugUnitTest instead, keeping vendored test files
+// byte-identical to upstream.
+// XLinkTest is a network-dependent checker of upstream's doc ecosystem: it
+// scans ../README.md (kleb's research doc, whose prose trips its naive link
+// regex), checks links in vendored upstream docs (one is dead:
+// roccobot.github.io/HeliBoard-RLM), and hits Codeberg/GitHub on every run.
+// It is not a check of kleb code — revisit if kleb adopts its own doc-link
+// strategy.
+tasks.withType<Test>().configureEach {
+    if (name == "testDebugUnitTest") {
+        filter {
+            excludeTestsMatching("helium314.keyboard.CharacterIteratorTest.lastGraphemeFails")
+            excludeTestsMatching("helium314.keyboard.CharacterIteratorTest.firstGraphemeFails")
+            excludeTestsMatching("helium314.keyboard.latin.StringUtilsTest.detectEmojiAtStartFails")
+            excludeTestsMatching("helium314.keyboard.latin.InputLogicTest.insertLetterIntoWordHangulFails")
+            excludeTestsMatching("helium314.keyboard.XLinkTest")
+        }
+    }
+}
+
 dependencies {
     // androidx
     implementation("androidx.core:core-ktx:1.17.0") // 1.18.0 requires minSdk 23

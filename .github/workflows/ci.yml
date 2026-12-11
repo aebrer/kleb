@@ -81,7 +81,32 @@ jobs:
       # pass; warm runs must not. Fix the pipeline, never the budget.
       - name: Run unit tests
         timeout-minutes: 6
-        run: ./gradlew :app:testDebugUnitTest
+        run: |
+          set -eu
+          ./gradlew :app:testDebugUnitTest &
+          gradle_pid=$!
+          # Hang watchdog: the suite normally finishes ~90s in; if the gradle
+          # invocation is still alive at 4 minutes the test worker is hung
+          # (deterministic on CI since run 48873551173, test #144, invisible
+          # locally). kill -3 makes the worker JVM print thread dumps to its
+          # stdout, which gradle forwards into this log.
+          (
+            sleep 240
+            echo "::group::hang watchdog — thread dumps"
+            pids=$(pgrep -f GradleWorkerMain || true)
+            if [ -z "$pids" ]; then echo "no test worker process found"; fi
+            for pid in $pids; do
+              echo "--- kill -3 test worker pid $pid"
+              kill -3 "$pid" 2>/dev/null || true
+            done
+            sleep 10
+            echo "::endgroup::"
+          ) &
+          watchdog_pid=$!
+          rc=0
+          wait "$gradle_pid" || rc=$?
+          kill "$watchdog_pid" 2>/dev/null || true
+          exit "$rc"
 
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug

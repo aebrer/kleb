@@ -52,6 +52,14 @@ CMAKE_ARGS = [
     "-DGGML_CCACHE=OFF",
     "-DGGML_BUILD_TESTS=OFF",
     "-DGGML_BUILD_EXAMPLES=OFF",
+    # ggml defaults OpenMP ON. The NDK cross-build then "finds" OpenMP in
+    # clang's resource dir and links the build-machine-only libomp.so as a
+    # DT_NEEDED dependency — libomp is not an Android system library and is
+    # never packaged, so the staged .so would fail to load on-device
+    # ("library libomp.so not found"). ggml-cpu falls back to its own
+    # pthread threadpool without OpenMP; revisit if issue 16's inference
+    # throughput ever demands it.
+    "-DGGML_OPENMP=OFF",
 ]
 
 

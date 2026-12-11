@@ -26,13 +26,30 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Robolectric downloads its android-all-instrumented jars (~400 MB) into
+      # ~/.m2 at test runtime — outside the Gradle user home that setup-gradle
+      # caches — so every run would otherwise re-download them. Keyed on the
+      # build file that pins the Robolectric version.
+      - name: Cache Robolectric jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       # The NDK (pinned ndkVersion in app/build.gradle.kts) is auto-downloaded
       # by AGP; llama.cpp's arm64-v8a libraries are prebuilt and committed
       # (see VENDORS.md), so no cmake/ninja cross-build is needed here.
+      #
+      # Hard time budget (AGENTS.md "CI time budget"): the unit-test step must
+      # pass in under 6 minutes wall-clock — over budget this step is killed
+      # and CI fails. Cold runs with empty caches can exceed it on their first
+      # pass; warm runs must not. Fix the pipeline, never the budget.
       - name: Run unit tests
+        timeout-minutes: 6
         run: ./gradlew :app:testDebugUnitTest
 
       - name: Build debug APK

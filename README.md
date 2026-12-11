@@ -12,8 +12,11 @@ words with annoying wrong ones (its false positives).
 framing is explicitly a "System 1 model" / decision-model type — not a system-local model. Drew's
 assessment is that this does not already exist (see Prior art below for what the search turned up).
 
-**Status:** initial research only. No fork chosen yet, no code. The repo license will follow the
-fork-base decision (see Distribution and licensing intent).
+**Status:** fork base landed. HeliBoard (GPL-3.0) is vendored in-tree; the debug APK builds under
+the kleb identity; the undo-layer scaffold and the arm64 llama.cpp build wiring are in place
+(issue 15). Provenance: VENDORS.md. Repo license: GPL-3.0, per the fork-base decision (see
+Distribution and licensing intent). The research record below predates the fork decision and is
+kept as history.
 
 ## The idea, precisely
 
@@ -255,3 +258,9 @@ real complaints corpora. Worth its own research pass later.
   This supersedes the "veto" framing across README/GLOSSARY/map and reframes tickets #9/#10/#11.
   It also raises a gating feasibility question the veto framing never had: whether an Android IME
   can revert text already committed to the app (several words later) — to be validated under #11.
+- 2026-12-11 (fork base landed): HeliBoard vendored as the fork base at pinned commit `1063863`
+  (one-time copy; provenance in VENDORS.md); debug APK builds under the kleb identity; native
+  llama.cpp arm64-v8a wiring (cross-build script + committed prebuilts, OpenMP off) and the
+  undo-layer scaffold merged with issue 15. On-device verification — install the debug APK on the
+  OP11, select kleb, type, run `NativeLoadProbe.probe()` once, record the returned string — is
+  scheduled as the first step of issue 16.

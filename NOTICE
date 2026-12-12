@@ -1,0 +1,33 @@
+NOTICE — kleb default model weights
+===================================
+
+kleb's code is GPL-3.0 (a HeliBoard derivative; see LICENSE and VENDORS.md). The
+default model weights distributed with kleb are separate works, loaded as runtime
+data — mere aggregation with the GPL-3.0 codebase, not part of that derivative
+work. They are redistributed under their own licenses:
+
+Qwen3-0.6B (base model)
+-----------------------
+
+- Qwen3-0.6B, by the Qwen Team (Alibaba Group).
+- Copyright the Qwen Team / Alibaba Group.
+- Licensed under the Apache License, Version 2.0 — full text in the LICENSE file
+  shipped with the weights distribution and at:
+  https://huggingface.co/Qwen/Qwen3-0.6B/blob/main/LICENSE
+
+Qwen3-0.6B-Q4_K_M.gguf (quantized derivative — the shipped artifact)
+---------------------------------------------------------------------
+
+- Source: unsloth/Qwen3-0.6B-GGUF — https://huggingface.co/unsloth/Qwen3-0.6B-GGUF
+- Revision: 50968a4468ef4233ed78cd7c3de230dd1d61a56b
+- SHA-256: ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a
+  (396,705,472 bytes)
+- The quantization is a derivative of the base model and carries the same
+  Apache-2.0 license (the source repo's license tag points at Qwen's LICENSE;
+  no additional terms).
+- kleb redistributes this file byte-for-byte — no modifications. kleb's
+  contribution is the prompt template and code, not the weights.
+- Fallback mirror: the kleb GitHub release tagged weights-qwen3-0.6b-v1, which
+  carries this NOTICE and the Apache-2.0 LICENSE alongside the GGUF.
+
+"Qwen" is used to identify the model only; no trademark rights are claimed.

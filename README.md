@@ -94,6 +94,35 @@ What the licenses actually permit:
   review and privacy declarations covering typed-content handling — verify current Play policy
   before launch. F-Droid is free-only and a poor fit for a donation tier.
 
+## Default-weights licensing (issue 12 grill, 2026-12-11)
+
+Decided with Drew in the issue-12 grill; evidence and the full thread live there.
+
+- **Code: GPL-3.0.** kleb is a HeliBoard derivative (VENDORS.md); the repo LICENSE stays
+  GPL-3.0.
+- **Default weights: Apache-2.0.** Qwen3-0.6B (© Qwen Team / Alibaba Group) is Apache-2.0 —
+  verified on Hugging Face (`license:apache-2.0`, ungated, standard 201-line LICENSE text).
+  The shipped artifact is a quantized derivative: `Qwen3-0.6B-Q4_K_M.gguf` (378 MB) from
+  **unsloth** (`unsloth/Qwen3-0.6B-GGUF` — Apache-2.0 tag pointing at Qwen's LICENSE, no
+  extra terms; the community-default recommended quantizer and the most-downloaded Q4_K_M
+  source for this model). Attribution package: top-level `NOTICE` + the Apache-2.0 text,
+  shipped with the weights in every channel.
+- **Separation.** The weights are runtime data files the keyboard loads, not linked code —
+  mere aggregation with the GPL-3.0 codebase, so the fork obligation does not reach the
+  model. The model is a code-level swappable unit (issues 7/9): substitution means
+  building your own fork, no in-app picker.
+- **Derivative-weights policy.** Every weights artifact kleb produces (e.g. a future
+  fine-tune, issue 19) ships under the base model's license with attribution; kleb never
+  relicenses weights.
+- **Pinned source.** `unsloth/Qwen3-0.6B-GGUF` revision
+  `50968a4468ef4233ed78cd7c3de230dd1d61a56b`, file `Qwen3-0.6B-Q4_K_M.gguf`,
+  SHA-256 `ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a`
+  (396,705,472 bytes). Builds fetch from Hugging Face and fail loudly if the hash does
+  not verify. Fallback mirror: the same file + attribution package attached to the
+  GitHub release tagged `weights-qwen3-0.6b-v1`.
+- **Validation.** This exact file is what the OnePlus 11 prototype measured (issue 8:
+  Q4 median 410 ms/commit — the number issue 7's model choice rests on).
+
 ## Fork base candidates
 
 Compared 2026-12-09. Licenses verified via GitHub API on that date.

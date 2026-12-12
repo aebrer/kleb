@@ -68,6 +68,18 @@ jobs:
           done
           ls -la "$dir"
 
+      # kleb (issue 16): the build fetches + hash-verifies the default model
+      # weights (tools/fetch_weights.py, wired to preBuild). Caching the staged
+      # dir keeps the 397 MB download out of the 6-minute test budget on warm
+      # runs; the script self-skips when the staged file verifies. Keyed on the
+      # fetch script, so a pin change invalidates the cache.
+      - name: Cache default weights
+        uses: actions/cache@v4
+        with:
+          path: app/weights
+          key: kleb-weights-${{ hashFiles('tools/fetch_weights.py') }}
+          restore-keys: kleb-weights-
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 

@@ -60,6 +60,7 @@ import helium314.keyboard.latin.suggestions.SuggestedWordInfo;
 import helium314.keyboard.latin.suggestions.SuggestionStripView;
 import helium314.keyboard.latin.suggestions.SuggestionStripViewAccessor;
 import helium314.keyboard.latin.touchinputconsumer.GestureConsumer;
+import helium314.keyboard.latin.undo.UndoBoot;
 import helium314.keyboard.latin.utils.ColorUtilKt;
 import helium314.keyboard.latin.utils.GestureDataGatheringKt;
 import helium314.keyboard.latin.utils.GestureDataGatheringSettings;
@@ -497,6 +498,9 @@ public class LatinIME extends InputMethodService implements
         super.onCreate();
 
         loadSettings();
+        // kleb (issue 16): preload the undo model on its background worker when
+        // autocorrect is enabled; never blocks the start path.
+        UndoBoot.onImeStart(this, mSettings.getCurrent().mAutoCorrectionEnabledPerUserSettings);
         mClipboardHistoryManager.onCreate();
         mHandler.onCreate();
         mReceiver.register(this);

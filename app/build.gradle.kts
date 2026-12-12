@@ -78,6 +78,21 @@ android {
         compose = true
     }
 
+    // kleb (issue 16): default model weights staged by tools/fetch_weights.py
+    // (wired to preBuild below; the staging dir is gitignored). Shipped as the
+    // asset "models/Qwen3-0.6B-Q4_K_M.gguf" plus the attribution package
+    // (NOTICE + Apache-2.0 text), extracted to filesDir on first use.
+    sourceSets {
+        getByName("main") {
+            assets.srcDir("weights")
+        }
+    }
+    androidResources {
+        // The GGUF is quantized weights — incompressible; storing it plain
+        // avoids burning CPU on both sides of every build/install.
+        noCompress += "gguf"
+    }
+
     externalNativeBuild {
         ndkBuild {
             path = File("src/main/jni/Android.mk")
@@ -127,6 +142,18 @@ android {
 // roccobot.github.io/HeliBoard-RLM), and hits Codeberg/GitHub on every run.
 // It is not a check of kleb code — revisit if kleb adopts its own doc-link
 // strategy.
+// kleb (issue 16): fetch + verify the default model weights before any build
+// consumes assets. The script self-skips when the staged file is present and
+// its hash matches, and fails loudly otherwise (issue 12 decision record).
+val fetchDefaultWeights by tasks.registering(Exec::class) {
+    group = "kleb"
+    description = "Fetch and verify the default model weights into app/weights (issue 16)"
+    commandLine("python3", rootDir.resolve("tools/fetch_weights.py").absolutePath)
+}
+tasks.named("preBuild") {
+    dependsOn(fetchDefaultWeights)
+}
+
 tasks.withType<Test>().configureEach {
     // The vendored async-dictionary coroutines throw NPEs on the test worker's
     // dispatcher threads at the 512m default heap — on CI that hung the test

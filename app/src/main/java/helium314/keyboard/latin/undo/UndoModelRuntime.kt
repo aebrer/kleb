@@ -12,10 +12,12 @@ package helium314.keyboard.latin.undo
  * it was. The judgment runs on the System 1 decision model, after the swap,
  * as surrounding context arrives; it never blocks the typing path. Per the
  * runtime-placement decision, inference is native and the decision logic stays
- * in Kotlin. This interface is the seam the future native runtime implements
+ * in Kotlin. This interface is the seam the native runtime implements
  * (issue 16); the undo core (issue 17) and the undo UX (issue 18) build on it.
  *
- * Skeleton stage (issue 15): no behavior is wired yet.
+ * The default implementation ([LlamaUndoModelRuntime], issue 16) runs
+ * inference on a dedicated background worker and preloads its weights at
+ * keyboard start, guarded by autocorrect being enabled (issue 9).
  */
 interface UndoModelRuntime {
 
@@ -29,4 +31,11 @@ interface UndoModelRuntime {
      * @return true if the undo layer should restore the typed word.
      */
     fun shouldUndo(typedWord: String, suggestedCorrection: String, context: String): Boolean
+
+    /**
+     * Begins loading the runtime and its weights on the runtime's own worker;
+     * never blocks the caller. Default: no-op for runtimes without a model
+     * lifecycle.
+     */
+    fun preload() {}
 }

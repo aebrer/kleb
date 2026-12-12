@@ -18,7 +18,8 @@ LATIN_IME_JNI_SRC_FILES := \
     com_android_inputmethod_latin_BinaryDictionaryUtils.cpp \
     com_android_inputmethod_latin_DicTraverseSession.cpp \
     jni_common.cpp \
-    kleb_native_probe.cpp
+    kleb_native_probe.cpp \
+    kleb_undo_runtime.cpp
 
 LATIN_IME_CORE_SRC_FILES := \
     $(addprefix dictionary/header/, \

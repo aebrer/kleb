@@ -26,6 +26,11 @@ include $(CLEAR_VARS)
 LATIN_IME_SRC_DIR := src
 
 LOCAL_C_INCLUDES += $(LOCAL_PATH)/$(LATIN_IME_SRC_DIR)
+# kleb (issue 16): vendored llama.cpp headers for kleb_undo_runtime.cpp (the
+# runtime resolves the API via dlopen/dlsym — no link-time dependency, so the
+# other ABIs still build; see the source's header comment).
+LOCAL_C_INCLUDES += $(LOCAL_PATH)/../../../../third_party/llama.cpp/include
+LOCAL_C_INCLUDES += $(LOCAL_PATH)/../../../../third_party/llama.cpp/ggml/include
 
 LOCAL_CFLAGS += -Wall -Wextra -Weffc++ -Wformat=2 -Wcast-qual -Wcast-align \
     -Wwrite-strings -Wfloat-equal -Wpointer-arith -Winit-self -Wredundant-decls \

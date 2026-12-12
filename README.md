@@ -13,10 +13,11 @@ framing is explicitly a "System 1 model" / decision-model type — not a system-
 assessment is that this does not already exist (see Prior art below for what the search turned up).
 
 **Status:** fork base landed. HeliBoard (GPL-3.0) is vendored in-tree; the debug APK builds under
-the kleb identity; the undo-layer scaffold and the arm64 llama.cpp build wiring are in place
-(issue 15). Provenance: VENDORS.md. Repo license: GPL-3.0, per the fork-base decision (see
-Distribution and licensing intent). The research record below predates the fork decision and is
-kept as history.
+the kleb identity; the undo-layer runtime is wired — bundled default weights (Qwen3-0.6B GGUF,
+fetched + hash-verified at build time), native llama.cpp inference on a dedicated background
+worker, preload at IME start behind the autocorrect guard (issue 16). Provenance: VENDORS.md.
+Repo license: GPL-3.0, per the fork-base decision (see Distribution and licensing intent). The
+research record below predates the fork decision and is kept as history.
 
 ## The idea, precisely
 
@@ -293,3 +294,17 @@ real complaints corpora. Worth its own research pass later.
   undo-layer scaffold merged with issue 15. On-device verification — install the debug APK on the
   OP11, select kleb, type, run `NativeLoadProbe.probe()` once, record the returned string — is
   scheduled as the first step of issue 16.
+- 2026-12-12 (model runtime wired, issue 16): the default weights are bundled — builds fetch the
+  pinned `Qwen3-0.6B-Q4_K_M.gguf` from Hugging Face (fallback: the `weights-qwen3-0.6b-v1`
+  release mirror), verify the SHA-256 from the issue-12 record, and stage it with the attribution
+  package (NOTICE + Apache-2.0 text) as APK assets (`tools/fetch_weights.py`). At runtime the
+  weights extract to `filesDir/models/` on first use; a dedicated single-thread worker
+  (`kleb-undo-worker`) owns all native inference, running the issue-8-validated two-choice shape
+  (one forward pass + logits argmax over "yes"/"no", prompt lifted from the prototype). The model
+  preloads at IME start behind the autocorrect guard (issue 9), from `LatinIME.onCreate` via
+  `UndoBoot`; the llama.cpp API is resolved through the platform loader (dlopen/dlsym, the
+  `NativeLoadProbe` pattern) so all four ABIs build — the prebuilt libraries are arm64-only and
+  other ABIs degrade gracefully at runtime. Model substitution stays a code-level swap (factory
+  seam `UndoModelRuntimes`, no in-app picker). Debug builds run a one-shot smoke inference after
+  load for on-device validation. On-device validation on the OP11 (handoff probe + smoke
+  inference) is the remaining step, with Drew's device.

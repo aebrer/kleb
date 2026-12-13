@@ -46,6 +46,10 @@ typedef llama_memory_t (*fn_llama_get_memory)(const struct llama_context*);
 typedef void (*fn_llama_memory_clear)(llama_memory_t, bool);
 typedef float* (*fn_llama_get_logits_ith)(struct llama_context*, int32_t);
 typedef int32_t (*fn_llama_tokenize)(const struct llama_vocab*, const char*, int32_t, llama_token*, int32_t, bool, bool);
+typedef int32_t (*fn_llama_vocab_n_tokens)(const struct llama_vocab*);
+typedef struct llama_adapter_lora* (*fn_llama_adapter_lora_init)(struct llama_model*, const char*);
+typedef int32_t (*fn_llama_set_adapters_lora)(struct llama_context*, struct llama_adapter_lora**, size_t, float*);
+typedef void (*fn_llama_adapter_lora_free)(struct llama_adapter_lora*);
 typedef void (*fn_llama_free)(struct llama_context*);
 typedef void (*fn_llama_model_free)(struct llama_model*);
 
@@ -68,6 +72,10 @@ struct api {
     fn_llama_memory_clear memory_clear;
     fn_llama_get_logits_ith get_logits_ith;
     fn_llama_tokenize tokenize;
+    fn_llama_vocab_n_tokens vocab_n_tokens;
+    fn_llama_adapter_lora_init adapter_lora_init;
+    fn_llama_set_adapters_lora set_adapters_lora;
+    fn_llama_adapter_lora_free adapter_lora_free;
     fn_llama_free free;
     fn_llama_model_free model_free;
 };
@@ -79,17 +87,8 @@ struct kur_state {
     struct llama_context* ctx;
     const struct llama_vocab* vocab;
     struct llama_batch_ext* batch;
+    struct llama_adapter_lora* adapter;
     int32_t n_past;
-};
-
-struct kur_result {
-    int32_t prompt_tokens;
-    double prompt_ms;
-    double total_ms;
-    char verdict[64];
-    double p_a;
-    double p_b;
-    int error; /* 0 = ok */
 };
 
 static struct kur_state g_st;
@@ -137,6 +136,10 @@ static int kur_resolve_api(void) {
     KUR_SYM(memory_clear, llama_memory_clear)
     KUR_SYM(get_logits_ith, llama_get_logits_ith)
     KUR_SYM(tokenize, llama_tokenize)
+    KUR_SYM(vocab_n_tokens, llama_vocab_n_tokens)
+    KUR_SYM(adapter_lora_init, llama_adapter_lora_init)
+    KUR_SYM(set_adapters_lora, llama_set_adapters_lora)
+    KUR_SYM(adapter_lora_free, llama_adapter_lora_free)
     KUR_SYM(free, llama_free)
     KUR_SYM(model_free, llama_model_free)
 #undef KUR_SYM
@@ -144,8 +147,11 @@ static int kur_resolve_api(void) {
     return 0;
 }
 
-/* Returns 0 on success; cold_ms receives wall-clock load time. */
-static int kur_load(const char* path, uint32_t n_ctx, int32_t n_threads, double* cold_ms) {
+/* Returns 0 on success; cold_ms receives wall-clock load time. [lora] may be
+ * null/empty for the bare base model; a non-empty path attaches the judgment
+ * adapter to the model (the vendored API: llama_adapter_lora_init, valid until
+ * the model is freed). */
+static int kur_load(const char* path, const char* lora, uint32_t n_ctx, int32_t n_threads, double* cold_ms) {
     memset(&g_st, 0, sizeof(g_st));
     double t0 = now_ms();
 
@@ -174,6 +180,16 @@ static int kur_load(const char* path, uint32_t n_ctx, int32_t n_threads, double*
     }
     g_st.vocab = g_api.model_get_vocab(g_st.model);
 
+    if (lora != nullptr && lora[0] != '\0') {
+        g_st.adapter = g_api.adapter_lora_init(g_st.model, lora);
+        if (!g_st.adapter) {
+            g_api.model_free(g_st.model);
+            g_st.model = nullptr;
+            *cold_ms = now_ms() - t0;
+            return 6; /* adapter attach failed */
+        }
+    }
+
     struct llama_context_params cparams = g_api.context_default_params();
     cparams.n_ctx = n_ctx;
     cparams.n_threads = n_threads;
@@ -187,6 +203,17 @@ static int kur_load(const char* path, uint32_t n_ctx, int32_t n_threads, double*
     }
 
     g_st.batch = g_api.batch_ext_init(g_st.ctx);
+    /* Init alone only registers the adapter: this llama.cpp generation applies
+     * adapters per context with explicit scales (measured: init-only leaves the
+     * base model's logits untouched, and the judgment silently runs base). */
+    if (g_st.adapter) {
+        struct llama_adapter_lora* adapters[1] = { g_st.adapter };
+        float scale = 1.0f;
+        if (g_api.set_adapters_lora(g_st.ctx, adapters, 1, &scale) != 0) {
+            *cold_ms = now_ms() - t0;
+            return 6; /* adapter not applied */
+        }
+    }
     g_st.n_past = 0;
     g_loaded = 1;
     *cold_ms = now_ms() - t0;
@@ -202,6 +229,20 @@ static int32_t kur_one_token(const char* s) {
     return tok[0];
 }
 
+struct kur_result {
+    int prompt_tokens;
+    double prompt_ms;
+    double total_ms;
+    char verdict[64];
+    double p_a;
+    double p_b;
+    int error;
+};
+
+/* One two-choice judgment (issue 16 contract, CommitPrompt): ONE prompt
+ * prefill on a fresh context, then the argmax of the two single-token
+ * candidates' logits at the last position. No decode step — the single-token
+ * guarantee is what keeps verbose answers structurally impossible. */
 static int kur_commit(const char* prompt, const char* cand_a, const char* cand_b,
                       struct kur_result* out) {
     memset(out, 0, sizeof(*out));
@@ -235,32 +276,26 @@ static int kur_commit(const char* prompt, const char* cand_a, const char* cand_b
 
     double t_prompt = now_ms();
     int32_t idx_prompt[4096];
-    if (n_prompt > 4096) {
-        out->error = 2;
-        return 2;
-    }
     for (int32_t i = 0; i < n_prompt; i++) {
         idx_prompt[i] = g_api.batch_ext_add_token(g_st.batch, 0, tokens[i]);
         if (idx_prompt[i] < 0) {
-            out->error = 3;
-            return 3;
+            out->error = 2;
+            return 2;
         }
-        llama_pos pos = g_st.n_past + i;
+        llama_pos pos = i;
         g_api.batch_ext_set_pos(g_st.batch, idx_prompt[i], &pos);
     }
     /* The verdict lives in the last position's logits: flag exactly it. */
-    const int32_t last_prompt_idx = idx_prompt[n_prompt - 1];
-    g_api.batch_ext_set_output_logits(g_st.batch, last_prompt_idx, true);
+    g_api.batch_ext_set_output_logits(g_st.batch, idx_prompt[n_prompt - 1], true);
     if (g_api.process(g_st.ctx, LLAMA_PROCESS_TYPE_DECODE, g_st.batch) != 0) {
         out->error = 4;
         return 4;
     }
     out->prompt_ms = now_ms() - t_prompt;
     out->prompt_tokens = n_prompt;
-    g_st.n_past += n_prompt;
 
     /* Verdict: argmax of the two candidate logits, no decode step. */
-    const float* lg = g_api.get_logits_ith(g_st.ctx, last_prompt_idx);
+    const float* lg = g_api.get_logits_ith(g_st.ctx, idx_prompt[n_prompt - 1]);
     if (!lg) {
         out->error = 7;
         return 7;
@@ -271,13 +306,10 @@ static int kur_commit(const char* prompt, const char* cand_a, const char* cand_b
     double ea = exp((double)la - m);
     double eb = exp((double)lb - m);
     out->p_a = ea / (ea + eb);
-    out->p_b = eb / (ea + eb);
-    if (la >= lb) {
-        snprintf(out->verdict, sizeof(out->verdict), "%s", cand_a);
-    } else {
-        snprintf(out->verdict, sizeof(out->verdict), "%s", cand_b);
-    }
+    out->p_b = 1.0 - out->p_a;
+    snprintf(out->verdict, sizeof out->verdict, "%s", la > lb ? cand_a : cand_b);
     out->total_ms = now_ms() - t_start;
+    out->error = 0;
     return 0;
 }
 
@@ -285,6 +317,7 @@ static void kur_unload(void) {
     if (g_loaded) {
         if (g_st.batch) g_api.batch_ext_free(g_st.batch);
         if (g_st.ctx) g_api.free(g_st.ctx);
+        if (g_st.adapter) g_api.adapter_lora_free(g_st.adapter);
         if (g_st.model) g_api.model_free(g_st.model);
         memset(&g_st, 0, sizeof(g_st));
         g_loaded = 0;
@@ -294,18 +327,21 @@ static void kur_unload(void) {
 /* ---- JNI surface (matches JniUndoNativeBridge's @JvmStatic externals) ---- */
 
 extern "C" JNIEXPORT jdouble JNICALL
-Java_helium314_keyboard_latin_undo_JniUndoNativeBridge_nativeLoad(JNIEnv* env, jclass /*cls*/,
-                                                                  jstring path, jint n_ctx, jint n_threads) {
+Java_com_wasimaster_wmkeyboard_ime_undo_JniUndoNativeBridge_nativeLoad(JNIEnv* env, jclass /*cls*/,
+                                                                  jstring path, jstring lora,
+                                                                  jint n_ctx, jint n_threads) {
     const char* p = env->GetStringUTFChars(path, nullptr);
+    const char* lp = env->GetStringUTFChars(lora, nullptr);
     double cold_ms = 0.0;
-    int rc = kur_load(p, (uint32_t)n_ctx, (int32_t)n_threads, &cold_ms);
+    int rc = kur_load(p, lp, (uint32_t)n_ctx, (int32_t)n_threads, &cold_ms);
+    env->ReleaseStringUTFChars(lora, lp);
     env->ReleaseStringUTFChars(path, p);
     if (rc != 0) return -1.0;
     return cold_ms;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_helium314_keyboard_latin_undo_JniUndoNativeBridge_nativeCommit(JNIEnv* env, jclass /*cls*/,
+Java_com_wasimaster_wmkeyboard_ime_undo_JniUndoNativeBridge_nativeCommit(JNIEnv* env, jclass /*cls*/,
                                                                     jstring prompt, jstring cand_a, jstring cand_b) {
     const char* p = env->GetStringUTFChars(prompt, nullptr);
     const char* ca = env->GetStringUTFChars(cand_a, nullptr);
@@ -323,6 +359,6 @@ Java_helium314_keyboard_latin_undo_JniUndoNativeBridge_nativeCommit(JNIEnv* env,
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_helium314_keyboard_latin_undo_JniUndoNativeBridge_nativeUnload(JNIEnv* /*env*/, jclass /*cls*/) {
+Java_com_wasimaster_wmkeyboard_ime_undo_JniUndoNativeBridge_nativeUnload(JNIEnv* /*env*/, jclass /*cls*/) {
     kur_unload();
 }

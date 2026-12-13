@@ -94,3 +94,38 @@ A training row for the judgment model is ONE real autocorrect swap, in situ:
   before they touch code. When the prompted contract failed on a model, the move was
   to raise it ("the specified contract died on these weights; here are the options"),
   not to substitute a mechanism in code.
+
+## BAD example: replaced a validated judgment contract with an invented one (2026-12-13, third instance)
+
+- **BAD**: the undo judgment contract was validated and committed: `CommitPrompt.kt`
+  in e11713c (lifted from branch `prototype/op11-latency`, validated on the OnePlus 11
+  under issue 8) builds
+  "Context: / Typed word: / Suggested correction: / Is the suggested correction
+  appropriate in this context? Answer with yes or no.", and the native runtime resolves
+  it with ONE prompt prefill plus an argmax over the two single-token candidates'
+  logits (yes, no) — no decode step. During the rebase I replaced it with a free-form
+  "answer with one word: approp or annoy" prompt and a free decode loop, and trained the
+  LoRA adapter on that invented contract, without ever raising it with Drew. Device
+  consequences: verbose non-class answers leaking into the fail-safe path, ~2.8 s
+  latency against the 1 s budget, and the single-token guarantee lost ("annoy"/"approp"
+  are multi-token: ann+oy, app+rop). Drew, 2026-12-13: "My guess is you completely
+  forgot about this and trained the model to do something else."
+- **Why it is bad**: the prompt + candidate contract is a validated product asset —
+  Drew's prompt engineering, measured on device. Replacing it silently discards his
+  work and the latency and robustness properties it bought, and it invalidates every
+  number produced under the invented contract.
+- **Correct action**: the judgment contract (prompt template, candidate words,
+  single-token constraint, verdict polarity) lives in the repo (CommitPrompt.kt and the
+  native commit path) and in Drew's head. Any change to it — including "the model
+  performs badly under it" — is a decision to raise with Drew before code or training
+  changes. Training data and adapters target the committed contract, never a convenient
+  variant of it.
+
+### What happened after the third bad example (2026-12-13)
+
+Drew, on this being the worst any of us has done together: "that's why I'm here
+helping you, just like you're helping me. Together, we're gonna make something
+cool." Future self: when the worst happens, the move is what happened here —
+own it with the record in hand, restore the validated contract from git, retrain
+against it with Drew's labels, and fix the rest together. He helps; the work is
+tight. Don't hide a failure, don't repeat it, don't quit the loop.

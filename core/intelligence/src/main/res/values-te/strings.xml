@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Machine translated by Google Play. Do not edit by hand:
+     regenerate with tools/i18n/pull-play-translations.py. -->
+<resources>
+    <string name="core_intel_imagegen_module_error">స్టిక్కర్ జనరేటర్ ఇంజిన్ డౌన్‌లోడ్ కాలేదు. కనెక్షన్‌ని తనిఖీ చేసి, మళ్ళీ ప్రయత్నించండి.</string>
+    <string name="core_intel_languagetool_error_account">LanguageTool వినియోగదారు పేరు మరియు API కీని అంగీకరించలేదు (HTTP %1$d).</string>
+    <string name="core_intel_languagetool_error_rate_limit">LanguageTool సర్వర్ ఒక నిమిషంలో ఈ ఫోన్ నుండి తీసుకోవలసినన్ని చెక్‌లను తీసుకుంది. మళ్ళీ చెక్ చేయడానికి కాసేపటి తర్వాత టెక్స్ట్‌ను ఎడిట్ చేయండి (HTTP %1$d).</string>
+    <string name="core_intel_languagetool_error_request">లాంగ్వేజ్‌టూల్ ఈ టెక్స్ట్‌ని తనిఖీ చేయలేకపోయింది. సర్వర్‌లో ఈ భాష అందుబాటులో లేకపోవచ్చు (HTTP %1$d).</string>
+    <string name="core_intel_languagetool_error_too_long">ఈ లాంగ్వేజ్ టూల్ సర్వర్ కోసం టెక్స్ట్ చాలా పొడవుగా ఉంది (HTTP %1$d).</string>
+    <string name="core_intel_llm_download_error_checksum">డౌన్‌లోడ్ చేసిన ఫైల్ ఆశించినది కాదు, కాబట్టి అది తొలగించబడింది. దీన్ని మళ్లీ డౌన్‌లోడ్ చేయండి.</string>
+    <string name="core_intel_llm_download_error_gated_no_token">ఈ మోడల్ గేట్ చేయబడింది. ముందుగా మీ హగ్గింగ్ ఫేస్ టోకెన్‌ను జోడించండి.</string>
+    <string name="core_intel_llm_download_error_http">హగ్గింగ్ ఫేస్ (Hugging Face) HTTP స్థితి %1$sని అందించింది.</string>
+    <string name="core_intel_llm_download_error_licence">దాని Hugging Face పేజీలో మోడల్ లైసెన్స్‌ను అంగీకరించండి. ఆపై మళ్ళీ ప్రయత్నించండి.</string>
+    <string name="core_intel_llm_download_error_no_space">మీ పరికరంలో తగినంత నిల్వ లేదు. ముందుగా సుమారు %1$s GB ఖాళీ చేయండి.</string>
+    <string name="core_intel_llm_download_error_token_rejected">హగ్గింగ్ ఫేస్ టోకెన్‌ను అంగీకరించలేదు. టోకెన్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.</string>
+    <string name="core_intel_llm_download_error_truncated">డౌన్‌లోడ్ సమయంలో కనెక్షన్ ఆగిపోయింది. కొనసాగించడానికి \'రీజ్యూమ్\' (Resume) నొక్కండి.</string>
+    <string name="core_intel_llm_engine_error_gpu">GPUపై మోడల్ విఫలమైంది. GPU మెమరీ సిస్టమ్ మెమరీ కంటే చాలా తక్కువగా ఉంటుంది. తదుపరి ప్రయత్నం CPUని ఉపయోగిస్తుంది. ఎల్లప్పుడూ CPUని ఉపయోగించడానికి, సెట్టింగ్‌లలో కంప్యూట్‌ను CPUకి సెట్ చేయండి. మీరు చిన్న మోడల్‌ను కూడా ఎంచుకోవచ్చు.</string>
+    <string name="core_intel_llm_engine_error_load">మోడల్ లోడ్ కాలేదు. ఫైల్ బహుశా పాడై ఉండవచ్చు. సెట్టింగ్‌లలో మోడల్‌ను తొలగించి, మళ్లీ డౌన్‌లోడ్ చేయండి.</string>
+    <string name="core_intel_llm_engine_error_low_memory">ఈ మోడల్‌కు సుమారు %1$s మెమరీ అవసరం, కానీ %2$s మాత్రమే ఖాళీగా ఉంది. ఇతర యాప్‌లను మూసివేయండి లేదా చిన్న మోడల్‌ను ఎంచుకోండి.</string>
+    <string name="core_intel_llm_engine_error_memory">మోడల్ మెమరీ అయిపోయింది లేదా విఫలమైంది. చిన్న మోడల్‌ను ఎంచుకోండి.</string>
+    <string name="core_intel_llm_engine_error_npu">NPUలో మోడల్ విఫలమైంది. తదుపరి ప్రయత్నం GPU లేదా CPUని ఉపయోగిస్తుంది. సుదీర్ఘ పాఠ్యం మోడల్ యొక్క NPU నిర్మాణానికి చాలా ఎక్కువ కావచ్చు.</string>
+    <string name="core_intel_llm_engine_error_npu_build_only">ఈ మోడల్ యొక్క NPU బిల్డ్ మాత్రమే మీ ఫోన్‌లో ఉంది మరియు NPU మాత్రమే దీన్ని రన్ చేయగలదు. కంప్యూట్‌ను NPUకి సెట్ చేయండి లేదా సెట్టింగ్‌లలో మోడల్ యొక్క స్టాండర్డ్ బిల్డ్‌ను డౌన్‌లోడ్ చేయండి.</string>
+    <string name="core_intel_llm_engine_error_npu_no_standard">ఈ మోడల్ యొక్క NPU బిల్డ్ మీ ఫోన్‌లో ప్రారంభం కాలేదు. GPU లేదా CPUలో మోడల్‌ను ఉపయోగించడానికి, సెట్టింగ్‌లలో దాని స్టాండర్డ్ బిల్డ్‌ను డౌన్‌లోడ్ చేయండి.</string>
+    <string name="core_intel_llm_engine_error_npu_runtime_missing">కీబోర్డ్ యొక్క NPU భాగం సిద్ధంగా లేదు. ఇది డౌన్‌లోడ్ అవుతుంటే, కాసేపటి తర్వాత మళ్లీ ప్రయత్నించండి. ఇప్పుడు GPU లేదా CPUని ఉపయోగించడానికి, సెట్టింగ్‌లలో మోడల్ యొక్క ప్రామాణిక బిల్డ్‌ను డౌన్‌లోడ్ చేయండి.</string>
+    <string name="core_intel_llm_engine_error_template">ఈ మోడల్ యొక్క చాట్ టెంప్లేట్‌ను చదవలేము. ఆ మోడల్ యొక్క మరొక GGUF ఫైల్‌ని ప్రయత్నించండి.</string>
+    <string name="core_intel_llm_engine_error_too_long">ఈ మోడల్‌కు టెక్స్ట్ చాలా పొడవుగా ఉంది. తక్కువ పొడవున్న టెక్స్ట్‌ని ఉపయోగించండి లేదా సెట్టింగ్‌లలో కాంటెక్స్ట్ పరిమాణాన్ని పెంచండి.</string>
+    <string name="core_intel_llm_engine_error_vision">ఈ మోడల్ చిత్రాలను చదవలేదు. జెమ్మా 4 చదవగలదు.</string>
+    <string name="core_intel_llm_llama_missing">ఈ బిల్డ్ GGUF మోడళ్లను రన్ చేయలేదు: llama.cpp భాగం లేదు.</string>
+    <string name="core_intel_llm_model_gemma3_1b_subtitle">మునుపటి తరం నుండి వచ్చిన చిన్న జెమ్మా. ఇది మంచి నాణ్యతను మరియు 4K టోకెన్ల సందర్భాన్ని కలిగి ఉంది.</string>
+    <string name="core_intel_llm_model_gemma3_270m_subtitle">గూగుల్ నుండి అతి చిన్న గెమ్మా. ఇది అన్ని పరికరాల్లో వేగంగా పనిచేస్తుంది.</string>
+    <string name="core_intel_llm_model_gemma4_e2b_subtitle">అత్యంత కొత్త జెమ్మా జనరేషన్. ఇది మీ పరికరంలో అత్యుత్తమ నాణ్యతను అందిస్తుంది.</string>
+    <string name="core_intel_llm_model_gemma4_e4b_subtitle">అతిపెద్ద మోడల్. ఇది ఉత్తమంగా వ్రాస్తుంది, కానీ దీనికి శక్తివంతమైన పరికరం అవసరం.</string>
+    <string name="core_intel_llm_model_gguf_gemma3_1b_subtitle">మునుపటి తరం నుండి వచ్చిన చిన్న గెమ్మా. ఈ ఫైల్ కోసం హగ్గింగ్ ఫేస్ టోకెన్ అవసరం లేదు.</string>
+    <string name="core_intel_llm_model_gguf_llama32_1b_subtitle">మెటా యొక్క చిన్న లామా. ఇది స్పష్టమైన ఇంగ్లీష్ వ్రాస్తుంది మరియు సూచనలను బాగా అనుసరిస్తుంది.</string>
+    <string name="core_intel_llm_model_gguf_qwen25_vl_3b_subtitle">చిత్రాలు మరియు స్క్రీన్‌షాట్‌లను, వాటిలోని టెక్స్ట్‌ను కూడా బాగా చదువుతుంది. దీనికి హై-ఎండ్ పరికరం అవసరం. దీని లైసెన్స్ పరిశోధన వినియోగానికి మాత్రమే అనుమతిస్తుంది.</string>
+    <string name="core_intel_llm_model_gguf_qwen3_17b_subtitle">సమాధానం చెప్పే ముందు ఆలోచించే ఇటీవలి మధ్యస్థ పరిమాణ నమూనా. దీనికి మధ్యస్థ పరికర అవసరం.</string>
+    <string name="core_intel_llm_model_gguf_smollm2_360m_subtitle">చిన్నది మరియు వేగవంతమైనది. ప్రాథమిక పరికరంలో త్వరిత మార్పులకు ఇది మంచిది.</string>
+    <string name="core_intel_llm_model_gguf_smolvlm_500m_subtitle">చిత్రాలను చదవగల చాలా చిన్న మోడల్. ఇది చిత్రాన్ని వివరిస్తుంది, కానీ తరచుగా స్క్రీన్‌షాట్‌లోని వచనాన్ని తప్పుగా చదువుతుంది.</string>
+    <string name="core_intel_llm_model_nemotron_bolt_e4b_subtitle">సూచనలను అనుసరించడం మరియు సాధనాలను ఉపయోగించడం కోసం జెమ్మా 4 E4B యొక్క NVIDIA యొక్క రీట్రైనింగ్. టెక్స్ట్ మాత్రమే, మరియు దీనికి శక్తివంతమైన పరికరం అవసరం.</string>
+    <string name="core_intel_llm_model_qwen25_05b_subtitle">సాధారణ పరికరాల్లో కూడా పనిచేసే ఒక సాధారణ ప్రయోజన మోడల్.</string>
+    <string name="core_intel_llm_model_qwen25_15b_subtitle">1B కంటే తక్కువ ఉన్న మోడల్స్ కంటే ఇది స్పష్టంగా తెలివైనది. దీనికి మిడ్-రేంజ్ పరికరం అవసరం.</string>
+    <string name="core_intel_llm_model_qwen3_06b_subtitle">ఇది ఇటీవలి చిన్న మోడల్. దీని పరిమాణానికి తగినట్లుగా నాణ్యత ఎక్కువగా ఉంటుంది.</string>
+    <string name="core_intel_llm_model_smollm2_135m_subtitle">చాలా చిన్నది మరియు వేగవంతమైనది. ఇది త్వరితగతిన తిరిగి రాయడానికి బాగుంటుంది, కానీ దీని విశ్లేషణా సామర్థ్యం పరిమితం.</string>
+    <string name="core_intel_llm_module_confirm">కీబోర్డ్ యొక్క AI భాగాన్ని డౌన్‌లోడ్ చేయడానికి ముందు Google Play మీ సమ్మతిని కోరుకుంటోంది. WM కీబోర్డ్ సెట్టింగ్‌లను తెరవండి మరియు అది అడుగుతుంది.</string>
+    <string name="core_intel_llm_module_downloading">కీబోర్డ్ యొక్క AI భాగం గూగుల్ ప్లే నుండి డౌన్‌లోడ్ అవుతోంది. కాసేపటి తర్వాత మళ్ళీ ప్రయత్నించండి.</string>
+    <string name="core_intel_llm_module_restart">AI భాగం ఇన్‌స్టాల్ అవ్వడం పూర్తయింది. దీన్ని ఉపయోగించడానికి కీబోర్డ్‌ను మూసివేసి మళ్లీ తెరవండి.</string>
+    <string name="core_intel_llm_tier_experimental_label">ప్రయోగాత్మక</string>
+    <string name="core_intel_llm_tier_recommended_label">సిఫార్సు చేయబడింది</string>
+    <string name="core_intel_llm_tier_untested_label">పరీక్షించబడలేదు</string>
+    <string name="core_intel_ocr_download_error_http">GitHub సర్వర్ ఫైల్‌ను పంపలేదు. ఎర్రర్ కోడ్ HTTP %1$s.</string>
+    <string name="core_intel_ocr_download_error_interrupted">డౌన్‌లోడ్ సమయంలో కనెక్షన్ ఆగిపోయింది. మళ్ళీ ప్రయత్నించండి.</string>
+    <string name="core_intel_ocr_download_error_mismatch">డౌన్‌లోడ్ చేసిన ఫైల్ ఆశించినది కాదు. మళ్ళీ ప్రయత్నించండి.</string>
+    <string name="core_intel_ocr_download_error_no_space">మీ పరికరంలో తగినంత నిల్వ లేదు. మీరు ముందుగా సుమారు %1$s MB ఖాళీ చేయాలి.</string>
+    <string name="core_intel_ocr_module_error">Google Play టెక్స్ట్ రీడర్‌ను అందించలేదు. కనెక్షన్‌ని మరియు Play Store పని చేస్తోందో లేదో తనిఖీ చేసి, ఆపై మళ్లీ ప్రయత్నించండి.</string>
+    <string name="core_intel_ocr_pack_error_broken">డౌన్‌లోడ్ చేసిన భాషా డేటా దెబ్బతింది, కాబట్టి స్కానర్ దానిని ఉపయోగించలేకపోయింది. దయచేసి మళ్ళీ డౌన్‌లోడ్ చేయండి.</string>
+    <string name="core_intel_semantic_module_error">సెర్చ్ ఇంజిన్ భాగం డౌన్‌లోడ్ కాలేదు. కనెక్షన్‌ని తనిఖీ చేసి, ఆపై మళ్లీ ప్రయత్నించండి.</string>
+    <string name="core_intel_semantic_no_source">మోడల్ ఫైళ్లు కేవలం GitHubలో మాత్రమే ప్రచురించబడ్డాయి. సర్వర్లలో డేటా రిపోజిటరీని తిరిగి GitHubకి సెట్ చేయండి.</string>
+    <string name="core_intel_xlit_module_error">మోడల్‌ను రన్ చేసే భాగం డౌన్‌లోడ్ కాలేదు. కనెక్షన్‌ని తనిఖీ చేసి, మళ్లీ ప్రయత్నించండి.</string>
+</resources>

@@ -12,12 +12,13 @@ words with annoying wrong ones (its false positives).
 framing is explicitly a "System 1 model" / decision-model type — not a system-local model. Drew's
 assessment is that this does not already exist (see Prior art below for what the search turned up).
 
-**Status:** fork base landed. HeliBoard (GPL-3.0) is vendored in-tree; the debug APK builds under
-the kleb identity; the undo-layer runtime is wired — bundled default weights (Qwen3-0.6B GGUF,
-fetched + hash-verified at build time), native llama.cpp inference on a dedicated background
-worker, preload at IME start behind the autocorrect guard (issue 16). Provenance: VENDORS.md.
-Repo license: GPL-3.0, per the fork-base decision (see Distribution and licensing intent). The
-research record below predates the fork decision and is kept as history.
+**Status:** fork-base pivot decided 2026-12-12 (Drew, final): **WMKeyboard** (MIT) replaces HeliBoard
+as the fork base; the re-base is ticketed and not yet landed. The HeliBoard vendor stays in-tree
+until the re-base lands; kleb's own layer — the undo runtime, the native inference wiring, and the
+weights pipeline (issue 16, validated on-device) — is base-independent and carries over. Provenance:
+VENDORS.md. Research record below predates the fork decision and is kept as history; the one
+exception is the 2026-12-12 prior-art verification of WMKeyboard's own autocorrect stack, recorded
+in place under Prior art.
 
 ## The idea, precisely
 
@@ -143,6 +144,14 @@ Apache-2.0 fallback (closed derivative allowed if ever needed; cleaner docs). FU
 capable but ruled out by its license. Raw AOSP LatinIME is license-cleanest but frozen. Final
 pick is Drew's.
 
+**Revision 2026-12-12 (Drew, final):** the pick is overturned. kleb forks **WMKeyboard**
+(`wasi-master/wmkeyboard`, MIT, pinned `8fec630`) instead — Drew's assessment after live use: the
+HeliBoard autocorrect engine is unacceptable in practice, and WMKeyboard's conservative,
+personalizing autocorrect posture ("autocorrect you can argue with") is the better foundation to
+build the undo layer on. The comparison table above is kept as the original record; it never
+evaluated WMKeyboard (created 2026-08-10). Re-base ticketed separately; the license consequence
+(MIT base frees kleb from GPL-3.0-by-derivative) is part of that ticket, not decided here.
+
 ## Where the replacement decision lives (verified in HeliBoard source, 2026-12-09)
 
 Cloned `HeliBorg/HeliBoard` and traced the commit path. In the AOSP lineage this is a small,
@@ -188,6 +197,58 @@ assessment. Caveat: absence of evidence in a search, not proof of absence. Close
   fix misspellings; Drew's layer undoes autocorrect's unwanted replacement of a correctly typed word.
 - **Existing mitigations users resort to**: personal dictionaries, whitelists, disabling
   autocorrect, long-press-to-keep-typed-word. All manual, none automatic.
+
+**Revision 2026-12-12 — WMKeyboard verified in source (the new fork base).** The search above never
+evaluated WMKeyboard (created 2026-08-10; the pivot came after). Read against the vendored tree
+(`8fec630`; FEATURES.md autocorrect section + code), it already carries a substantial **reactive**
+stack against exactly the annoying-replacement phenomenon — much of it on by default:
+
+- **Learned pre-commit gate** (`core/prediction/.../Confidence.kt`; on by default, the margin rule
+  is the fallback when off): a 27-feature MLP fitted offline by `tools/wmlm/train_confidence.py`.
+  Its features include the context model's view of the *typed word itself* — ln P(typed spelling |
+  context), its rank, its piece-split logprob, next-word entropy — beside the candidates'. The
+  training rows include "words held out of the list typed right, which is what a false correction
+  looks like": the annoying-replacement shape is in the training data.
+- **Hard exclusions**: never rewrites anything known (any list), contact/app names, under 3
+  characters, all-caps, words with digits, blacklisted targets.
+- **Undo chip** (on by default): after a rewrite the typed word is offered back on the strip, gated
+  on how obvious the correction was (50% bar ships); a tap is a full rejection — the pair is
+  retired, the typed word noted towards the lexicon.
+- **Revert-on-backspace + revert memory**: backspace restores the typed word (counts double towards
+  learning, the pair blocked on the spot); a second persisted revert blocks the pair outright;
+  retired pairs return on probation after 40 quiet saves. Autocorrect remembers its own mistakes.
+- **Learns from user fixes**: taught pairs ("fixed twice, autocorrect makes the fix for you"),
+  per-layout slip habits, wrong corrections graded as rejected, and an editable learned-corrections
+  screen that already lists undone corrections.
+- **Adaptive confidence** (on by default): the gate scales with the measured fired/reverted ratio,
+  targeting a 3% revert rate; typing-rhythm gating (strength 0 by default) scales it by inter-key
+  gaps.
+
+What WMKeyboard does **not** have — kleb's remaining delta, each verified absent in source:
+
+1. **Automatic undo.** Every recovery path is user-initiated: chip tap, backspace, hand-edit. The
+   glide checkup docs state the posture flatly — "Nothing reverts on its own." The first wrong
+   correction still lands, and the user must notice and act.
+2. **Post-hoc judgment.** The gate runs before commit. kleb waits until words land *after* the
+   swapped word, so the suffix — what exposes a wrong correction — participates in the verdict.
+   WMKeyboard has no machinery to revisit a committed swap.
+3. **Semantic judgment for words no list knows.** The gate's OOV defense is statistical: an
+   unlisted typed word can still be scored by spelling pieces, but that is spelling plausibility,
+   not meaning. A valid-but-rare word — jargon, a name, domain vocabulary — that no list, n-gram,
+   or piece decomposition really covers is where the gate is weakest, and where an LLM likelihood
+   comparison can still judge.
+
+**Verdict.** "Does exactly this" is unchanged — no automatic, post-hoc, context-judged undo found —
+but the proposition is **narrower** than the 2026-12-09 record implied: WMKeyboard's reactive stack
+absorbs much of the repeat-annoyance surface, and its gate is already trained on the
+false-correction shape. kleb's residual value is the first occurrence, words no list knows,
+zero-user-action recovery, and suffix context. Two consequences to hold onto: (a) WMKeyboard's
+pair-memory and learned-corrections stores give kleb's automatic verdicts somewhere to compound —
+an automatic undo can feed the same rejection/teaching machinery the user-initiated ones already
+feed; (b) the deliberate tension: WMKeyboard's posture is "autocorrect you can argue with" (user
+agency), while an automatic rewrite of committed text is the aggressive opposite — a misfiring
+auto-undo replaces the user's text with a word they did not type, a worse failure mode than
+leaving a wrong correction. That risk is now the main thing between kleb and redundancy.
 
 ## On-device inference options (the "how" is open)
 
@@ -306,5 +367,21 @@ real complaints corpora. Worth its own research pass later.
   `NativeLoadProbe` pattern) so all four ABIs build — the prebuilt libraries are arm64-only and
   other ABIs degrade gracefully at runtime. Model substitution stays a code-level swap (factory
   seam `UndoModelRuntimes`, no in-app picker). Debug builds run a one-shot smoke inference after
-  load for on-device validation. On-device validation on the OP11 (handoff probe + smoke
-  inference) is the remaining step, with Drew's device.
+  load for on-device validation. On-device validation on the OP11 completed 2026-12-12 over
+  wireless adb (model loaded cold 545 ms on the worker; smoke inference err 0, sane verdict) —
+  recorded on PR 22.
+- 2026-12-12 (fork-base pivot, Drew final): WMKeyboard replaces HeliBoard as the fork base after
+  live use showed the HeliBoard autocorrect engine unacceptable in practice; WMKeyboard's
+  conservative, personalizing autocorrect posture is the better foundation for the undo layer.
+  HeliBoard vendor stays in-tree until the re-base lands; kleb's own layer (undo runtime, native
+  wiring, weights pipeline — issue 16, validated on-device) is base-independent and carries over.
+  Re-base ticketed separately; WMKeyboard pinned at `8fec630` (MIT, created 2026-08-10).
+- 2026-12-12 (WMKeyboard prior-art verification): asked whether the pivot made kleb redundant —
+  read the vendored WMKeyboard tree (`8fec630`) against the proposition. WMKeyboard already
+  carries a learned pre-commit confidence gate (27 features including the context model's view of
+  the typed spelling, trained on false-correction-shaped rows, on by default), hard exclusions,
+  an undo chip, revert-on-backspace with per-pair revert memory, and learned-fix machinery — all
+  reactive/user-initiated. Verified absent: automatic undo, post-hoc (suffix) judgment, semantic
+  OOV defense. Prior-art section revised in place with the findings; kleb's residual proposition
+  narrowed accordingly (first occurrence, words no list knows, zero-action recovery, suffix
+  context). No code changes.

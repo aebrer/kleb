@@ -1,6 +1,30 @@
-# Vendored upstream: HeliBoard
+# Vendored upstream: WMKeyboard
 
-kleb's keyboard base is a fork of **HeliBoard**, vendored into this repo (issue 15).
+kleb's keyboard base since the 2026-12-12 fork-base pivot (Drew, final) is **WMKeyboard** —
+MIT, `wasi-master/wmkeyboard`, pinned commit `8fec63065cfb119b59cfb3848b82443821103695`
+(2026-12-08), vendored 2026-12-12.
+
+- **Why:** live use showed the HeliBoard autocorrect engine unacceptable in practice; WMKeyboard's
+  conservative, personalizing autocorrect posture is the foundation kleb's undo layer builds on.
+  The undo layer's revert machinery reuses WMKeyboard's own undo-chain primitives
+  (`UndoableCorrection`, `undoChain`, `rewriteUndone` — the user-facing undo chip's verified
+  span-rewrite), with kleb's model judgment driving them automatically.
+- **Method:** one-time source copy (not `git subtree`); upstream commit history is not carried.
+  The HeliBoard vendor and its kleb deltas are removed by this re-base; kleb's own layer (undo
+  package, native runtime, weights pipeline) carries over from the issue-16 branch.
+- **License:** WMKeyboard is MIT — preserved verbatim at `LICENSE`. kleb's own code license is an
+  open decision (kleb issue 23); the GPL-3.0-by-derivative tie ended with the HeliBoard vendor.
+- **kleb changes so far:** rebrand (applicationId `io.github.aebrer.kleb`, app label "kleb"), the
+  undo package under `feature/ime/.../ime/undo/`, `kleb_undo_runtime.cpp` + `app/src/main/jni/`
+  (libkleb_undo over the vendored llama.cpp), the weights pipeline (`tools/fetch_weights.py` +
+  asset staging), and surgical hooks in `WMKeyboardService.kt` (preload at `onCreate`, swap
+  tracking at the autocorrect commit site, word-boundary evaluation trigger, `klebRevertEntry`).
+
+## Vendored upstream: HeliBoard (superseded, history)
+
+kleb's keyboard base was a fork of **HeliBoard**, vendored into this repo (issue 15), until the
+2026-12-12 pivot to WMKeyboard. The vendor tree and its kleb deltas are removed by the re-base;
+this section records what was there.
 
 - **Upstream:** https://github.com/HeliBorg/HeliBoard (formerly Helium314/HeliBoard)
 - **Vendored commit:** `106386356f0ff5b13ab6617bca4d1cea4d9513e6` (branch `main`), vendored 2026-12-10

@@ -22,3 +22,6 @@ app/weights/*
 !app/weights/models/
 app/weights/models/*
 !app/weights/models/lora-06b-final.gguf
+
+# agent working directory (indexes, memory) — never committed
+.dreb*

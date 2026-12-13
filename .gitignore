@@ -17,4 +17,8 @@ tools/*.txt
 *.sh
 # kleb (issue 16): default model weights staging dir — populated by
 # tools/fetch_weights.py, never committed (397 MB artifact; issue 12 record).
-app/weights/
+# Exception: the judgment LoRA adapter is committed (ADR 0001, Drew 2026-12-13).
+app/weights/*
+!app/weights/models/
+app/weights/models/*
+!app/weights/models/lora-06b-final.gguf

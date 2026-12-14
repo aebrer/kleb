@@ -19,6 +19,27 @@ concurrency:
 # with empty caches can exceed the budget on their first pass; warm runs
 # must not.
 jobs:
+  # Cache bootstrap, manual only: run `gh workflow run ci.yml --ref <branch>`
+  # after any change that invalidates the Gradle build cache. The build cache
+  # is saved on successful runs only, and the gate jobs can never be the ones
+  # to succeed first (cold configuration + compilation alone eats most of the
+  # budget), so this job pays the cold cost once, unbudgeted, and saves the
+  # build cache, the Robolectric jars, the weights and the cargo build on its
+  # success. Gate jobs below skip themselves on dispatch runs.
+  warm-caches:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    needs: bootstrap-host-engine-and-weights
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/test-env
+
+      - name: Run every unit test once, unbudgeted, to warm the caches
+        run: ./gradlew unitTests
+        shell: bash
+
   # The two expensive cold costs — the cargo release build of the host text
   # engine and the 397 MB weights fetch — live here, in a job with no time
   # budget, so they are paid once and cached on this job's success. The test
@@ -58,6 +79,7 @@ jobs:
   # ever diverge from the test tree, so sharding can never silently drop a
   # test class.
   app-test-shard:
+    if: ${{ github.event_name != 'workflow_dispatch' }}
     needs: bootstrap-host-engine-and-weights
     runs-on: ubuntu-latest
     strategy:
@@ -127,6 +149,7 @@ jobs:
   # product flavors, so :app:testDebugUnitTest is ambiguous; here :app's
   # test task is excluded with -x because the shard jobs above run it.
   unit-tests-libraries-and-apk:
+    if: ${{ github.event_name != 'workflow_dispatch' }}
     needs: bootstrap-host-engine-and-weights
     runs-on: ubuntu-latest
     steps:

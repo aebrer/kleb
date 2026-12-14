@@ -36,32 +36,33 @@ runs:
       uses: actions/cache@v4
       with:
         path: ~/.m2/repository/org/robolectric
-        key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+        key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', '**/robolectric.properties') }}
         restore-keys: robolectric-${{ runner.os }}-
 
-    # Robolectric's runtime resolver fetches the android-all-instrumented jar
-    # (~213 MB; sdk=36 per robolectric.properties) from the test JVM on first
-    # use — on CI that fetch stalled in silence and hung the test task (runs
-    # 48858957088, 48869155518, 48871669945). Pre-fetch over the runner's
-    # normal network into the Maven-local layout the resolver checks first;
-    # the cache step above keeps it warm across runs. The cache key changes
-    # with app/build.gradle.kts; if a future Robolectric bump wants a
-    # different version, the resolver falls back to its runtime fetch.
-    - name: Pre-fetch Robolectric android-all jar
+    # Robolectric's runtime resolver fetches android-all-instrumented jars
+    # from Maven Central at test time — on CI that fetch failed with a
+    # connect IOException (run 49339568794: every sdk=34 test class in
+    # :feature:ime died in classMethod). Pre-fetch over the runner's normal
+    # network into the Maven-local layout the resolver checks first, for
+    # every sdk the repo pins: sdk=34 (all modules' robolectric.properties
+    # except :app, whose tests resolve sdk=36). The cache step above keeps
+    # both warm across runs.
+    - name: Pre-fetch Robolectric android-all jars
       run: |
         set -eu
-        v="16-robolectric-13921718-i7"
-        a="android-all-instrumented-$v"
-        dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
-        base="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$v/$a"
-        mkdir -p "$dir"
-        for ext in jar pom jar.sha512 pom.sha512; do
-          if [ ! -f "$dir/$a.$ext" ]; then
-            echo "fetching $a.$ext"
-            curl -fsSL --retry 3 --max-time 240 -o "$dir/$a.$ext" "$base.$ext"
-          fi
+        for v in "14-robolectric-10818077-i7" "16-robolectric-13921718-i7"; do
+          a="android-all-instrumented-$v"
+          dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
+          base="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$v/$a"
+          mkdir -p "$dir"
+          for ext in jar pom jar.sha512 pom.sha512; do
+            if [ ! -f "$dir/$a.$ext" ]; then
+              echo "fetching $a.$ext"
+              curl -fsSL --retry 3 --max-time 240 -o "$dir/$a.$ext" "$base.$ext"
+            fi
+          done
         done
-        ls -la "$dir"
+        ls -la "$HOME/.m2/repository/org/robolectric/android-all-instrumented/"*
       shell: bash
 
     # kleb (issue 16): the build fetches + hash-verifies the default model

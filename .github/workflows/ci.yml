@@ -79,6 +79,10 @@ jobs:
           path: app/weights
           key: kleb-weights-${{ hashFiles('tools/fetch_weights.py') }}
           restore-keys: kleb-weights-
+        # Save on failed runs too: a cold bootstrap run may exceed the budget
+        # (AGENTS.md exempts the first cold pass), and every failed run that
+        # drops its cache restarts the bootstrap from zero.
+        post-if: ${{ always() }}
 
       # kleb CI budget (review round 2, finding 2): the unitTests aggregate
       # pulls :core:language, whose Test tasks depend on buildHostEngine — a
@@ -96,6 +100,9 @@ jobs:
             ~/.cargo/git
           key: kleb-cargo-${{ hashFiles('native/wm-engine-jni/build-host.sh', 'native/wm-engine/Cargo.toml', 'native/wm-engine/build.rs', 'native/wm-engine/src/**', 'native/wm-engine/data/**', 'native/wm-engine-jni/Cargo.toml', 'native/wm-engine-jni/Cargo.lock', 'native/wm-engine-jni/src/**', 'app/src/main/assets/avro/**') }}
           restore-keys: kleb-cargo-
+        # Save on failed runs too, for the bootstrap reason on the weights
+        # cache above: the cold cargo build must not be paid twice.
+        post-if: ${{ always() }}
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew

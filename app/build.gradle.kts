@@ -1647,6 +1647,13 @@ dependencies {
 // :core:language's, where the facades live; see the comment on it there.
 tasks.withType<Test>().configureEach { dependsOn(":core:language:buildHostEngine") }
 tasks.withType<Test>().configureEach { dependsOn(":core:plugins:buildHostPython") }
+tasks.withType<Test>().configureEach {
+    // CI budget (AGENTS.md "CI time budget"): single-JVM measured walls do
+    // not fit the 6-minute step — :app's suite measured 10m42s on 16 cores —
+    // and the CI runner has 4 cores. The tests are CPU-bound (Robolectric,
+    // Compose), so forks scale with cores: 4 on the runner, up to 8 here.
+    maxParallelForks = minOf(Runtime.getRuntime().availableProcessors(), 8)
+}
 
 // `-Pwmkb.skipBenchmarks` drops the wall-clock benchmarks from the run. They
 // assert against millisecond budgets measured on a quiet machine, so on a

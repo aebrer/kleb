@@ -249,3 +249,10 @@ dependencies {
 // machine, which :core:language builds; see the comment on its task.
 tasks.withType<Test>().configureEach { dependsOn(":core:language:buildHostEngine") }
 tasks.withType<Test>().configureEach { dependsOn(":core:plugins:buildHostPython") }
+tasks.withType<Test>().configureEach {
+    // CI budget (AGENTS.md "CI time budget"): the 6-minute step on a 4-core
+    // runner cannot hold a single-JVM suite; tests are CPU-bound, so forks
+    // scale with cores (4 on the runner, up to 8 here). Same reasoning as
+    // :app's fork config.
+    maxParallelForks = minOf(Runtime.getRuntime().availableProcessors(), 8)
+}

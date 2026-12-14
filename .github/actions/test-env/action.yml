@@ -9,7 +9,8 @@ description: >
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v4
+    # The calling job checks the repo out first: a local action's own
+    # steps run only after the runner can find it on disk.
 
     # JDK 21+: the vendored Robolectric suite pins sdk=36, whose android-all
     # jars require Java 21+. The Android build itself works on JDK 17+.

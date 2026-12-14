@@ -65,6 +65,8 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
+      - uses: actions/checkout@v4
+
       - uses: ./.github/actions/test-env
 
       - name: Guard shard manifests cover every test class
@@ -128,6 +130,8 @@ jobs:
     needs: bootstrap-host-engine-and-weights
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - uses: ./.github/actions/test-env
 
       - name: Run library unit tests

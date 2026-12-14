@@ -5,8 +5,10 @@
 
     Implements the two-choice commit shape validated on the OnePlus 11 by the
     wayfinder prototype (issue 8, branch prototype/op11-latency, never merged):
-    one forward pass over the prompt, then the verdict is the argmax of TWO
-    candidate tokens at the last position — never free generation. The Kotlin
+    one forward pass over the prompt, then a calibrated comparison of the TWO
+    candidate tokens' logits at the last position — undo ("no") fires only
+    above the margin bar (kUndoMarginBar); never free generation, never raw
+    argmax. The Kotlin
     side (LlamaUndoModelRuntime) builds the prompt, maps the verdict to an undo
     decision, and confines every call to a single worker thread; this file keeps
     all model state on that thread too.
@@ -247,8 +249,10 @@ struct kur_result {
 };
 
 /* One two-choice judgment (issue 16 contract, CommitPrompt): ONE prompt
- * prefill on a fresh context, then the argmax of the two single-token
- * candidates' logits at the last position. No decode step — the single-token
+ * prefill on a fresh context, then a calibrated comparison of the two
+ * single-token candidates' logits at the last position — undo fires only
+ * when (logit_no - logit_yes) exceeds kUndoMarginBar; below the bar the
+ * suggestion stands even if "yes" led. No decode step — the single-token
  * guarantee is what keeps verbose answers structurally impossible. */
 static int kur_commit(const char* prompt, const char* cand_a, const char* cand_b,
                       struct kur_result* out) {

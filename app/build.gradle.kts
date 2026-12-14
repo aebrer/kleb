@@ -1648,10 +1648,12 @@ dependencies {
 tasks.withType<Test>().configureEach { dependsOn(":core:language:buildHostEngine") }
 tasks.withType<Test>().configureEach { dependsOn(":core:plugins:buildHostPython") }
 tasks.withType<Test>().configureEach {
-    // CI budget (AGENTS.md "CI time budget"): single-JVM measured walls do
-    // not fit the 6-minute step — :app's suite measured 10m42s on 16 cores —
-    // and the CI runner has 4 cores. The tests are CPU-bound (Robolectric,
-    // Compose), so forks scale with cores: 4 on the runner, up to 8 here.
+    // AGENTS.md "CI time budget": the heavy suites (:app, :feature:ime) run
+    // outside the CI test step — in .githooks/pre-commit on dev machines and
+    // in the dispatch warm-caches job — and a single-JVM wall fits none of
+    // those places (:app measured 10m42s on 16 cores). The tests are
+    // CPU-bound (Robolectric, Compose), so forks scale with cores: 4 on a
+    // 4-core runner, up to 8 on a dev machine.
     maxParallelForks = minOf(Runtime.getRuntime().availableProcessors(), 8)
 }
 

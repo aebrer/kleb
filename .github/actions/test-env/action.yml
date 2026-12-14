@@ -2,9 +2,9 @@ name: kleb test environment
 description: >
   Shared setup for every job that runs unit tests: checkout, JDK 21, the
   Gradle setup action, the Robolectric jar caches, the weights cache, the
-  cargo host-engine cache, and an executable gradlew. Lives here so the
-  shard jobs and the libraries job stay identical setup and ci.yml carries
-  only what differs between them.
+  cargo host-engine cache, and an executable gradlew. Lives here so every
+  test-running job shares identical setup and ci.yml carries only what
+  differs between them.
 
 runs:
   using: composite

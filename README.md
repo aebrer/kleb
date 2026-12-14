@@ -13,9 +13,9 @@ framing is explicitly a "System 1 model" / decision-model type — not a system-
 assessment is that this does not already exist (see Prior art below for what the search turned up).
 
 **Status:** fork-base pivot decided 2026-12-12 (Drew, final): **WMKeyboard** (MIT) replaces HeliBoard
-as the fork base; the re-base is ticketed and not yet landed. The HeliBoard vendor stays in-tree
-until the re-base lands; kleb's own layer — the undo runtime, the native inference wiring, and the
-weights pipeline (issue 16, validated on-device) — is base-independent and carries over. Provenance:
+as the fork base — **landed on this branch**: WMKeyboard is the in-tree base and the HeliBoard
+vendor is removed; kleb's own layer — the undo runtime, the native inference wiring, and the
+weights pipeline (issue 16, validated on-device) — is base-independent and carried over. Provenance:
 VENDORS.md. Research record below predates the fork decision and is kept as history; the one
 exception is the 2026-12-12 prior-art verification of WMKeyboard's own autocorrect stack, recorded
 in place under Prior art.

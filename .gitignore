@@ -14,4 +14,18 @@ fastlane/Appfile
 tools/*.txt
 *.patch
 *.diff
-*.sh
+# The blanket *.sh rule from the HeliBoard skeleton silently untracked every
+# vendored WMKeyboard native build script (native/wm-engine-jni/build-host.sh
+# is a dependency of every JVM unit-test task): clean checkouts lost them and
+# CI's buildHostEngine died on a missing file. Local helper scripts, if any,
+# are added by name when they belong.
+# kleb (issue 16): default model weights staging dir — populated by
+# tools/fetch_weights.py, never committed (397 MB artifact; issue 12 record).
+# Exception: the judgment LoRA adapter is committed (ADR 0001, Drew 2026-12-13).
+app/weights/*
+!app/weights/models/
+app/weights/models/*
+!app/weights/models/lora-06b-final.gguf
+
+# agent working directory (indexes, memory) — never committed
+.dreb*

@@ -11,7 +11,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The two expensive cold costs — the cargo release build of the host text
+  # engine and the 397 MB weights fetch — live here, in a job with no time
+  # budget, so they are paid once and cached on this job's success. The test
+  # job below restores both; a test-job failure can never drop them again
+  # (the cache post steps of THIS job run, because this job succeeds).
+  bootstrap-host-engine-and-weights:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache cargo host-engine build
+        uses: actions/cache@v4
+        with:
+          path: |
+            native/wm-engine-jni/target
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: kleb-cargo-${{ hashFiles('native/wm-engine-jni/build-host.sh', 'native/wm-engine/Cargo.toml', 'native/wm-engine/build.rs', 'native/wm-engine/src/**', 'native/wm-engine/data/**', 'native/wm-engine-jni/Cargo.toml', 'native/wm-engine-jni/Cargo.lock', 'native/wm-engine-jni/src/**', 'app/src/main/assets/avro/**') }}
+          restore-keys: kleb-cargo-
+
+      - name: Cache default weights
+        uses: actions/cache@v4
+        with:
+          path: app/weights
+          key: kleb-weights-${{ hashFiles('tools/fetch_weights.py') }}
+          restore-keys: kleb-weights-
+
+      - name: Build host engine
+        run: bash native/wm-engine-jni/build-host.sh
+
+      - name: Fetch default weights
+        run: python3 tools/fetch_weights.py
+
   build-and-test:
+    needs: bootstrap-host-engine-and-weights
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

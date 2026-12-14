@@ -10,21 +10,14 @@
 # Installed automatically: any build or test run sets
 # core.hooksPath to this directory (the installGitHooks gradle task).
 #
-# Skipping is a knowing choice, never an accident:
-#   git commit --no-verify
-#   KLEB_SKIP_SLOW_TESTS=1 git commit -m ...
+# No skip path exists by design (Drew, 2026-12-14): a gate with a
+# documented bypass is not a gate, and --no-verify is blocked upstream.
 set -eu
-
-if [ "${KLEB_SKIP_SLOW_TESTS:-}" = "1" ]; then
-    echo "kleb: slow tests SKIPPED on request (KLEB_SKIP_SLOW_TESTS=1)"
-    exit 0
-fi
 
 echo "kleb: running slow test suites (:app + :feature:ime)..."
 if ! ./gradlew :app:testIntlDebugUnitTest :feature:ime:testDebugUnitTest -q; then
     echo
-    echo "kleb: slow tests FAILED — commit blocked."
-    echo "kleb: fix the failures, or skip knowingly with: git commit --no-verify"
+    echo "kleb: slow tests FAILED — commit blocked. Fix the failures and commit again."
     exit 1
 fi
 echo "kleb: slow tests passed."

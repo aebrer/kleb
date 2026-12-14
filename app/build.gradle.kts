@@ -1805,4 +1805,8 @@ val fetchKlebWeights by tasks.registering(Exec::class) {
 }
 tasks.named("preBuild") {
     dependsOn(fetchKlebWeights)
+    // Every app build (IDE included) also lands the repo's git hooks: the
+    // slow-test pre-commit hook is how the heavy suites run for every dev
+    // (Drew, 2026-12-14), and CI only runs the fast remainder.
+    dependsOn(":installGitHooks")
 }

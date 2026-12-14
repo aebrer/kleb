@@ -102,6 +102,16 @@ dependencyAnalysis {
 // pulled in here:
 //   ./gradlew :app:testIntlDebugUnitTest --tests '*KeymanConversionParityTest*'
 // Every unit test in the project, under one name.
+// kleb: point git at the repo's own hooks so every dev who builds or tests
+// anything gets the slow-test pre-commit hook automatically (Drew, 2026-12-14:
+// "Hook is pushed and part of the repo for every dev automatically").
+// Idempotent: setting the same path again is a no-op in git's config.
+val installGitHooks by tasks.registering(Exec::class) {
+    group = "kleb"
+    description = "Set core.hooksPath to the repo's .githooks (slow-test pre-commit hook)"
+    commandLine("git", "config", "core.hooksPath", rootDir.resolve(".githooks").absolutePath)
+}
+
 //
 // This exists because :app and the library modules no longer agree on what a
 // variant is called. :app carries the `languages` flavour dimension and the
@@ -114,6 +124,7 @@ tasks.register("unitTests") {
     group = "verification"
     description = "Runs every module's unit tests, :app included, across the two variant naming schemes."
     dependsOn(":app:testIntlDebugUnitTest")
+    dependsOn(installGitHooks)
     // Only the library modules. `:core` and `:feature` are bare containers
     // with no build file and no tasks, and `:tools:dictc` is a plain JVM tool
     // whose task is `test`, so neither takes an Android task name.

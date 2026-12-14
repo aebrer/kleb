@@ -10,22 +10,19 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
-# Test budget (AGENTS.md "CI time budget"): every unit-test step must pass
+# Test budget (AGENTS.md "CI time budget"): the CI unit-test step must pass
 # in under 10 minutes wall-clock (Gradle startup, configuration, compilation,
-# and test execution — not just test time). The :app suite (~7.5k tests)
-# alone needs ~4.5-5 min at the 4 forks ubuntu-latest allows, so tests are
-# sharded: two parallel jobs split :app by the manifests in .github/ci/,
-# and a third job runs the library modules plus the APK build. Cold runs
-# with empty caches can exceed the budget on their first pass; warm runs
-# must not.
+# and test execution — not just test time). CI runs the fast set only: every
+# module's unit tests except the two heavy poles (:app and :feature:ime,
+# ~7 min of tests on a dev machine), which run in .githooks/pre-commit on
+# every dev machine instead (Drew, 2026-12-14). Cold runs with empty caches
+# can exceed the budget on their first pass; warm runs must not.
 jobs:
   # Cache bootstrap, manual only: run `gh workflow run ci.yml --ref <branch>`
-  # after any change that invalidates the Gradle build cache. The build cache
-  # is saved on successful runs only, and the gate jobs can never be the ones
-  # to succeed first (cold configuration + compilation alone eats most of the
-  # budget), so this job pays the cold cost once, unbudgeted, and saves the
-  # build cache, the Robolectric jars, the weights and the cargo build on its
-  # success. Gate jobs below skip themselves on dispatch runs.
+  # after any change that invalidates the Gradle build cache. This job pays
+  # the cold cost once, unbudgeted, and saves the build cache, the
+  # Robolectric jars, the weights and the cargo build on its success. The
+  # gate job below skips itself on dispatch runs.
   warm-caches:
     if: ${{ github.event_name == 'workflow_dispatch' }}
     needs: bootstrap-host-engine-and-weights
@@ -73,82 +70,14 @@ jobs:
       - name: Fetch default weights
         run: python3 tools/fetch_weights.py
 
-  # Two parallel halves of the :app unit tests. The split lives in
-  # .github/ci/app-test-shard-*.txt (fully-qualified class names, balanced
-  # by class count); the guard step below fails the run if the manifests
-  # ever diverge from the test tree, so sharding can never silently drop a
-  # test class.
-  app-test-shard:
-    if: ${{ github.event_name != 'workflow_dispatch' }}
-    needs: bootstrap-host-engine-and-weights
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: ./.github/actions/test-env
-
-      - name: Guard shard manifests cover every test class
-        run: |
-          set -eu
-          find app/src/test \( -name "*Test.kt" -o -name "*Test.java" -o -name "*Tests.kt" -o -name "*Tests.java" \) \
-            | sed 's|app/src/test/java/||; s|/|.|g; s|\.[a-zA-Z]*$||' | sort > /tmp/found.txt
-          cat .github/ci/app-test-shard-1.txt .github/ci/app-test-shard-2.txt | sort > /tmp/sharded.txt
-          if ! diff -u /tmp/sharded.txt /tmp/found.txt; then
-            echo "::error::app test shard manifests diverge from the test tree (above: manifest vs tree). Re-cut the split in .github/ci/."
-            exit 1
-          fi
-        shell: bash
-
-      - name: Run app test shard ${{ matrix.shard }}
-        timeout-minutes: 10
-        run: |
-          set -eu
-          args=()
-          while read -r cls; do
-            [ -n "$cls" ] && args+=(--tests "$cls")
-          done < ".github/ci/app-test-shard-${{ matrix.shard }}.txt"
-          ./gradlew :app:testIntlDebugUnitTest "${args[@]}" &
-          gradle_pid=$!
-          # Hang watchdog: if the gradle invocation is still alive at 8
-          # minutes the test worker is hung (deterministic on CI since run
-          # 48873551173, test #144, invisible locally). kill -3 makes the
-          # worker JVM print thread dumps to its stdout, which gradle
-          # forwards into this log.
-          (
-            sleep 480
-            echo "::group::hang watchdog — thread dumps"
-            pids=$(pgrep -f GradleWorkerMain || true)
-            if [ -z "$pids" ]; then echo "no test worker process found"; fi
-            for pid in $pids; do
-              echo "--- kill -3 test worker pid $pid"
-              kill -3 "$pid" 2>/dev/null || true
-            done
-            sleep 10
-            echo "::endgroup::"
-          ) &
-          watchdog_pid=$!
-          rc=0
-          wait "$gradle_pid" || rc=$?
-          kill "$watchdog_pid" 2>/dev/null || true
-          exit "$rc"
-        shell: bash
-
-      - name: Archive reports for failed job
-        uses: actions/upload-artifact@v4
-        with:
-          name: reports-shard-${{ matrix.shard }}
-          path: '*/build/reports'
-        if: ${{ failure() }}
-
-  # Library-module unit tests plus the debug APK. The root unitTests
-  # aggregate is the flavored-base-safe entry point: :app carries en/intl
-  # product flavors, so :app:testDebugUnitTest is ambiguous; here :app's
-  # test task is excluded with -x because the shard jobs above run it.
-  unit-tests-libraries-and-apk:
+  # The fast test set: every module's unit tests except the two heavy
+  # poles (:app and :feature:ime, ~7 min of tests on a dev machine). Those
+  # slow suites run in .githooks/pre-commit on every dev machine instead
+  # (Drew, 2026-12-14); sharding them across CI jobs was overkill for what
+  # is left here. The root unitTests aggregate is the flavored-base-safe
+  # entry point: :app carries en/intl product flavors, so
+  # :app:testDebugUnitTest is ambiguous.
+  build-and-test:
     if: ${{ github.event_name != 'workflow_dispatch' }}
     needs: bootstrap-host-engine-and-weights
     runs-on: ubuntu-latest
@@ -157,11 +86,13 @@ jobs:
 
       - uses: ./.github/actions/test-env
 
-      - name: Run library unit tests
+      - name: Run fast unit tests
         timeout-minutes: 10
         run: |
           set -eu
-          ./gradlew unitTests -x :app:testIntlDebugUnitTest &
+          ./gradlew unitTests \
+            -x :app:testIntlDebugUnitTest \
+            -x :feature:ime:testDebugUnitTest &
           gradle_pid=$!
           (
             sleep 480
@@ -194,6 +125,6 @@ jobs:
       - name: Archive reports for failed job
         uses: actions/upload-artifact@v4
         with:
-          name: reports-libraries
+          name: reports
           path: '*/build/reports'
         if: ${{ failure() }}

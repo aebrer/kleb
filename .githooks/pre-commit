@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+#
+# kleb slow-test gate.
+#
+# The heavy suites (:app + :feature:ime, ~7 min warm on a 16-core dev
+# machine, near-instant when test inputs have not changed) run here, on
+# every dev machine, before a commit lands. CI runs only the fast
+# remainder — see AGENTS.md "CI time budget" (Drew, 2026-12-14).
+#
+# Installed automatically: any build or test run sets
+# core.hooksPath to this directory (the installGitHooks gradle task).
+#
+# Skipping is a knowing choice, never an accident:
+#   git commit --no-verify
+#   KLEB_SKIP_SLOW_TESTS=1 git commit -m ...
+set -eu
+
+if [ "${KLEB_SKIP_SLOW_TESTS:-}" = "1" ]; then
+    echo "kleb: slow tests SKIPPED on request (KLEB_SKIP_SLOW_TESTS=1)"
+    exit 0
+fi
+
+echo "kleb: running slow test suites (:app + :feature:ime)..."
+if ! ./gradlew :app:testIntlDebugUnitTest :feature:ime:testDebugUnitTest -q; then
+    echo
+    echo "kleb: slow tests FAILED — commit blocked."
+    echo "kleb: fix the failures, or skip knowingly with: git commit --no-verify"
+    exit 1
+fi
+echo "kleb: slow tests passed."

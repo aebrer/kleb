@@ -23,8 +23,10 @@ class AutocorrectProbeTest {
 
     @org.junit.Test
     fun probe() {
-        val candidates = System.getProperty("kleb.probe.candidates") ?: return
-        val outPath = System.getProperty("kleb.probe.out") ?: return
+        // The build forwards empty strings for the probe properties; a bare
+        // run must skip, not read a blank path.
+        val candidates = System.getProperty("kleb.probe.candidates")?.takeIf { it.isNotBlank() } ?: return
+        val outPath = System.getProperty("kleb.probe.out")?.takeIf { it.isNotBlank() } ?: return
         val tapMode = System.getProperty("kleb.probe.tapmode") ?: ""
         if (tapMode.isNotBlank()) {
             runTapMode(candidates, outPath)

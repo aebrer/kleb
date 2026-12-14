@@ -112,7 +112,9 @@ class LlamaUndoModelRuntimeTest {
         // Confinement: the load ran on the runtime's worker, not the caller.
         assertEquals(listOf(LlamaUndoModelRuntime.WORKER_THREAD_NAME), bridge.loadThreads)
         assertTrue("logs: $logs", logs.any { it.startsWith("model loaded") })
-        assertTrue("logs: $logs", logs.any { it.startsWith("smoke inference: verdict=") })
+        // The smoke line lands after isReady flips (the load finishes before
+        // the probe runs): wait for it instead of racing it.
+        assertTrue("logs: $logs", awaitUntil { logs.any { it.startsWith("smoke inference: verdict=") } })
     }
 
     @Test

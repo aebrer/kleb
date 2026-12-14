@@ -156,13 +156,16 @@ static int kur_resolve_api(void) {
  * adapter to the model (the vendored API: llama_adapter_lora_init, valid until
  * the model is freed). */
 static int kur_load(const char* path, const char* lora, uint32_t n_ctx, int32_t n_threads, double* cold_ms) {
-    memset(&g_st, 0, sizeof(g_st));
     double t0 = now_ms();
 
     if (g_loaded) {
         *cold_ms = 0.0;
-        return 0; /* idempotent: already loaded */
+        return 0; /* idempotent: already loaded — state stays intact */
     }
+    /* Zeroed only on the real load path: zeroing before the guard above would
+     * destroy the live model/ctx/vocab/batch on a second in-process load and
+     * still report success, crashing the next commit on a null vocab. */
+    memset(&g_st, 0, sizeof(g_st));
     int rc = kur_resolve_api();
     if (rc != 0) {
         *cold_ms = now_ms() - t0;

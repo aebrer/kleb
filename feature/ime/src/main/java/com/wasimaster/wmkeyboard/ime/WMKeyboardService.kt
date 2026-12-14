@@ -5943,8 +5943,23 @@ open class WMKeyboardService : InputMethodService() {
         // armed before anything that could crash runs.
         DebugLog.attach(this)
         // kleb: preload the undo model on its background worker when
-        // autocorrect is enabled; never blocks the start path.
-        UndoBoot.onImeStart(this, _uiState.value.settings.correction.enabled)
+        // autocorrect is enabled; never blocks the start path. The saved
+        // setting arrives asynchronously from DataStore, so the guard runs on
+        // the first real emission: reading _uiState in onCreate would always
+        // see the default and never honor an autocorrect-off user, and a
+        // mid-session enable must still boot the runtime once it lands.
+        serviceScope.launch {
+            var booted = false
+            settingsRepository.settings.collect { s ->
+                val enabled = s.correction.enabled
+                if (!booted) {
+                    booted = true
+                    UndoBoot.onImeStart(this@WMKeyboardService, enabled)
+                } else if (enabled && UndoBoot.runtime == null) {
+                    UndoBoot.onImeStart(this@WMKeyboardService, enabled)
+                }
+            }
+        }
         // The keyboard's own strings in a language the standard GitHub build
         // downloaded (LanguagePackResources); nothing on other builds.
         com.wasimaster.wmkeyboard.core.modules.LanguagePackResources.attach(resources)
@@ -30320,7 +30335,12 @@ open class WMKeyboardService : InputMethodService() {
             ?: return UndoCore.ProbeOutcome.Defer
         val at = locateWord(window, correctedWord, before) ?: return UndoCore.ProbeOutcome.Gone
         if (window.substring(at + correctedWord.length).isBlank()) return UndoCore.ProbeOutcome.Defer
-        return UndoCore.ProbeOutcome.Context(window.takeLast(KLEB_UNDO_CONTEXT_CHARS))
+        // The split is computed here, where the swap position is known, on the
+        // field's own form of the word: re-deriving it downstream from a
+        // truncated tail latches repeated occurrences and loses the word.
+        val (prefix, suffix) =
+            UndoCore.splitAroundWord(window, at, correctedWord.length, KLEB_UNDO_CONTEXT_CHARS)
+        return UndoCore.ProbeOutcome.Context(window, prefix, suffix)
     }
 
     /**
@@ -30382,13 +30402,17 @@ open class WMKeyboardService : InputMethodService() {
         val ic = currentInputConnection ?: return false
         // The chip's chain holds the entry when its gate passed; obvious swaps
         // never enter it, so kleb carries its own anchor and rewrites without
-        // the chain when the entry is absent.
+        // the chain when the entry is absent. The entry is consumed only after
+        // the rewrite verifies: a failed verdict must not leave the chip
+        // naming an entry the chain no longer holds (the next chip tap would
+        // then undo an older correction than the chip promised).
         val idx = undoChain.indexOfLast { it.typed == typed && it.corrected == corrected }
-        val entry = if (idx >= 0) undoChain.removeAt(idx) else UndoableCorrection(typed, corrected, null, before)
+        val entry = if (idx >= 0) undoChain[idx] else UndoableCorrection(typed, corrected, null, before)
         ic.beginBatchEdit()
         val ok = rewriteUndone(ic, entry, state)
         ic.endBatchEdit()
         if (!ok) return false
+        if (idx >= 0) undoChain.removeAt(idx)
         showNextUndo()
         invalidateRecentWords()
         invalidateExpectedSelection()

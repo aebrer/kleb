@@ -91,17 +91,20 @@ jobs:
       # pass in under 6 minutes wall-clock — over budget this step is killed
       # and CI fails. Cold runs with empty caches can exceed it on their first
       # pass; warm runs must not. Fix the pipeline, never the budget.
+      # The root `unitTests` aggregate is the flavored-base-safe entry point:
+      # :app carries en/intl product flavors, so :app:testDebugUnitTest is
+      # ambiguous and resolves to nothing.
       - name: Run unit tests
         timeout-minutes: 6
         run: |
           set -eu
-          ./gradlew :app:testDebugUnitTest &
+          ./gradlew unitTests &
           gradle_pid=$!
-          # Hang watchdog: the suite normally finishes ~90s in; if the gradle
-          # invocation is still alive at 4 minutes the test worker is hung
-          # (deterministic on CI since run 48873551173, test #144, invisible
-          # locally). kill -3 makes the worker JVM print thread dumps to its
-          # stdout, which gradle forwards into this log.
+          # Hang watchdog: if the gradle invocation is still alive at 4
+          # minutes the test worker is hung (deterministic on CI since run
+          # 48873551173, test #144, invisible locally). kill -3 makes the
+          # worker JVM print thread dumps to its stdout, which gradle
+          # forwards into this log.
           (
             sleep 240
             echo "::group::hang watchdog — thread dumps"

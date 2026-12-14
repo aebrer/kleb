@@ -107,8 +107,12 @@ def main() -> int:
             return 1
 
     # Attribution package ships with the weights in every distribution (issue 12).
+    # The Apache-2.0 text lives under tools/licenses/ because the re-base ended
+    # the root LICENSE-Apache-2.0 (root LICENSE is now the WMKeyboard base's MIT)
+    # and tools/*.txt is guarded against probe data; this file attributes the
+    # weights, not kleb's own code license.
     shutil.copyfile(REPO_ROOT / "NOTICE", STAGING_DIR / "NOTICE")
-    shutil.copyfile(REPO_ROOT / "LICENSE-Apache-2.0", STAGING_DIR / "LICENSE")
+    shutil.copyfile(REPO_ROOT / "tools" / "licenses" / "Apache-2.0.txt", STAGING_DIR / "LICENSE")
     return 0
 
 

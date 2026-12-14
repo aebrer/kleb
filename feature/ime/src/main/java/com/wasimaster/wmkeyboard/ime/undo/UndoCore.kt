@@ -48,8 +48,14 @@ class UndoCore(
         /** The swapped word is gone from the field: nothing left to judge. */
         object Gone : ProbeOutcome
 
-        /** The field is ready: judge with this window as context. */
-        data class Context(val text: String) : ProbeOutcome
+        /** The field is ready: judge with this window as context. [prefix] and
+         *  [suffix] are the split the probe computed at the swap position when
+         *  it knows it; null falls back to re-deriving the split from [text]. */
+        data class Context(
+            val text: String,
+            val prefix: String? = null,
+            val suffix: String? = null,
+        ) : ProbeOutcome
     }
 
     companion object {
@@ -62,6 +68,27 @@ class UndoCore(
         /** How many boundaries a verdict gets to land its rewrite before the
          *  entry is given up on (the mark is then left, logged). */
         private const val MAX_RETRIES = 2
+
+        /**
+         * Cuts the judgment window around the swapped word at a position the
+         * caller already knows, instead of re-searching a truncated tail for
+         * the word. Well-formed case: the word sits inside the tail — cut the
+         * tail exactly there. Truncated case: the word fell out of the tail —
+         * split the budget around the word so the suffix survives.
+         */
+        fun splitAroundWord(window: String, at: Int, correctedLen: Int, budget: Int): Pair<String, String> {
+            require(at in 0..window.length - correctedLen) { "swap position outside window" }
+            val tailStart = window.length - budget.coerceAtMost(window.length)
+            if (at >= tailStart) {
+                val tail = window.substring(tailStart)
+                val atTail = at - tailStart
+                return tail.substring(0, atTail) to tail.substring(atTail + correctedLen)
+            }
+            val half = (budget - correctedLen) / 2
+            val prefix = window.substring(0, at).takeLast(half)
+            val suffix = window.substring(at + correctedLen).take(budget - correctedLen - half)
+            return prefix to suffix
+        }
 
 
     }
@@ -115,7 +142,15 @@ class UndoCore(
                     // Judgment is in-situ: the window with each candidate
                     // embedded at its swap position, suffix included (the
                     // words behind the swap are what expose a wrong one).
-                    val (prefix, suffix) = splitWindow(outcome.text, p.corrected)
+                    // The probe's own split wins when it has one: re-deriving
+                    // from a truncated tail latches a repeated occurrence or
+                    // drops the word out of the window entirely.
+                    val (prefix, suffix) =
+                        if (outcome.prefix != null && outcome.suffix != null) {
+                            outcome.prefix to outcome.suffix
+                        } else {
+                            splitWindow(outcome.text, p.corrected)
+                        }
                     val undo = try {
                         rt.shouldUndo(p.typed, p.corrected, prefix, suffix)
                     } catch (e: Throwable) {

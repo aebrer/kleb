@@ -154,4 +154,60 @@ class UndoCoreTest {
         assertEquals(0, runtime.calls)
         assertEquals(0, calls)
     }
+
+    @Test
+    fun precomputedSplitReachesTheModelVerbatim() {
+        // The probe knows where the swap landed; a repeated word downstream
+        // must not move the split. Re-deriving from the text would latch the
+        // second "the" and bury the correction inside its own context.
+        val runtime = FakeRuntime()
+        val core = Core(
+            runtime,
+            outcome = UndoCore.ProbeOutcome.Context("I said the the", prefix = "I said ", suffix = " the"),
+        )
+        core.core.onCorrectionCommitted("stoor", "store", "before ")
+        core.core.onWordBoundary()
+        drainUntil(condition = { runtime.calls >= 1 })
+        assertEquals(listOf(Triple("I said ", "store", " the")), runtime.lastArgs)
+    }
+
+    @Test
+    fun missingSplitFallsBackToWindowReDerivation() {
+        val runtime = FakeRuntime()
+        val core = Core(runtime, outcome = UndoCore.ProbeOutcome.Context("I went to the store there"))
+        core.core.onCorrectionCommitted("stoor", "store", "before ")
+        core.core.onWordBoundary()
+        drainUntil(condition = { runtime.calls >= 1 })
+        assertEquals(listOf(Triple("I went to the ", "store", " there")), runtime.lastArgs)
+    }
+
+    @Test
+    fun splitAroundWordCutsTheTailAtTheKnownPosition() {
+        val window = "I went to the store there"
+        val (prefix, suffix) = UndoCore.splitAroundWord(window, 14, 5, 128)
+        assertEquals("I went to the ", prefix)
+        assertEquals(" there", suffix)
+    }
+
+    @Test
+    fun splitAroundWordKeepsTheSuffixOnARepeatedWord() {
+        // Swapped word is the FIRST "the" (the engine's correction); the
+        // user's own "the" after it is the suffix that exposes a wrong one.
+        val window = "I said the the"
+        val (prefix, suffix) = UndoCore.splitAroundWord(window, 7, 3, 128)
+        assertEquals("I said ", prefix)
+        assertEquals(" the", suffix)
+    }
+
+    @Test
+    fun splitAroundWordTruncatedSplitsTheBudgetAroundTheWord() {
+        // The word fell out of the 10-char tail: the old path returned the
+        // whole window as prefix and an empty suffix; the split must keep a
+        // non-empty suffix so the judgment keeps what exposes a wrong swap.
+        val window = "aaaa bbbb cccc store dddd eeee"
+        val (prefix, suffix) = UndoCore.splitAroundWord(window, 15, 5, 10)
+        assertTrue(prefix.isNotEmpty())
+        assertTrue(suffix.isNotEmpty())
+        assertTrue(prefix.length + 5 + suffix.length <= 10)
+    }
 }

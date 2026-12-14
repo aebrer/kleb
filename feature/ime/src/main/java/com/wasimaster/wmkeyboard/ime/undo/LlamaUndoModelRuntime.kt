@@ -47,7 +47,7 @@ class LlamaUndoModelRuntime(
          *  Drew's confirmed swap judgments; committed to the repo and bundled. */
         const val ADAPTER_FILE_NAME = "lora-06b-final.gguf"
         const val ADAPTER_ASSET_NAME = "models/$ADAPTER_FILE_NAME"
-        const val EXPECTED_ADAPTER_BYTES = 40_397_600L
+        const val EXPECTED_ADAPTER_BYTES = 40_397_568L
 
         /** The prototype-validated shape (issue 8, measured on the OnePlus 11).
          *  Throughput tuning is deferred (issue 9). */
@@ -117,6 +117,11 @@ class LlamaUndoModelRuntime(
         }
     }
 
+    private fun marginOf(pAppropriate: Double): Double {
+        val p = pAppropriate.coerceIn(1e-9, 1.0 - 1e-9)
+        return Math.log((1.0 - p) / p)
+    }
+
     private fun evaluate(typedWord: String, suggestedCorrection: String, prefix: String, suffix: String): Boolean {
         val prompt = CommitPrompt.build(CommitPrompt.context(prefix, suffix), typedWord, suggestedCorrection)
         val raw = bridge.commit(prompt, CANDIDATE_APPROPRIATE, CANDIDATE_UNDO)
@@ -127,7 +132,8 @@ class LlamaUndoModelRuntime(
         }
         log("judge: typed=$typedWord corr=$suggestedCorrection verdict=${result.verdict} " +
             "prompt=${result.promptTokens}tok/${"%.0f".format(result.promptMs)}ms " +
-            "total=${"%.0f".format(result.totalMs)}ms p_approp=${result.pAppropriate}")
+            "total=${"%.0f".format(result.totalMs)}ms p_approp=${result.pAppropriate} " +
+            "margin=${"%.2f".format(marginOf(result.pAppropriate))}")
         if (result.verdict != CANDIDATE_APPROPRIATE && result.verdict != CANDIDATE_UNDO) {
             log("undo evaluation returned unexpected verdict: $raw")
             return false

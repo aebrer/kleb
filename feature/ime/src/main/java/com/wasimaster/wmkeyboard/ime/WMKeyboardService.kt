@@ -30348,7 +30348,14 @@ open class WMKeyboardService : InputMethodService() {
         val ic = currentInputConnection ?: return false
         val correctedWord = fieldForm(corrected, state)
         val window = ic.getTextBeforeCursor(KLEB_UNDO_SEARCH_WINDOW, 0)?.toString() ?: return false
-        val at = locateWord(window, correctedWord, before) ?: return false
+        val at = locateWord(window, correctedWord, before)
+        if (at == null) {
+            // Evidence for the underline-persists question: the yes-path cleanup
+            // could not find the word, so its span lives on. Behavior unchanged.
+            UndoDebugLog.log("kleb-undo", "clear-mark: \"$corrected\" not located behind " +
+                "caret (anchor=\"$before\") — mark stays")
+            return false
+        }
         val end = at + correctedWord.length
         val standing = window.substring(at, end)
         ic.beginBatchEdit()
@@ -30358,6 +30365,7 @@ open class WMKeyboardService : InputMethodService() {
         } finally {
             ic.endBatchEdit()
         }
+        UndoDebugLog.log("kleb-undo", "clear-mark: \"$corrected\" mark cleared at $at")
         return true
     }
 

@@ -96,6 +96,10 @@ static struct api g_api;
 static int g_loaded = 0;
 static int g_backend_started = 0;
 
+/* Undo fires only above this no-over-yes logit margin. Calibrated 2026-12-13
+ * as the single-objective argmin over 603 labeled rows (1 wrong of 603). */
+static constexpr float kUndoMarginBar = 7.28f;
+
 static double now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -294,7 +298,10 @@ static int kur_commit(const char* prompt, const char* cand_a, const char* cand_b
     out->prompt_ms = now_ms() - t_prompt;
     out->prompt_tokens = n_prompt;
 
-    /* Verdict: argmax of the two candidate logits, no decode step. */
+    /* Verdict: calibrated margin threshold, not raw argmax. Undo ("no") fires
+     * only when the no-over-yes logit margin exceeds the bar; at or below the
+     * bar the swap stands. Bar measured 2026-12-13 as the single-objective
+     * argmin on 603 labeled rows (missed annnoy and false undo counted equal). */
     const float* lg = g_api.get_logits_ith(g_st.ctx, idx_prompt[n_prompt - 1]);
     if (!lg) {
         out->error = 7;
@@ -307,7 +314,8 @@ static int kur_commit(const char* prompt, const char* cand_a, const char* cand_b
     double eb = exp((double)lb - m);
     out->p_a = ea / (ea + eb);
     out->p_b = 1.0 - out->p_a;
-    snprintf(out->verdict, sizeof out->verdict, "%s", la > lb ? cand_a : cand_b);
+    const bool undo = (lb - la) > kUndoMarginBar;
+    snprintf(out->verdict, sizeof out->verdict, "%s", undo ? cand_b : cand_a);
     out->total_ms = now_ms() - t_start;
     out->error = 0;
     return 0;

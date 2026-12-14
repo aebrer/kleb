@@ -48,7 +48,6 @@ runs:
     # with app/build.gradle.kts; if a future Robolectric bump wants a
     # different version, the resolver falls back to its runtime fetch.
     - name: Pre-fetch Robolectric android-all jar
-      timeout-minutes: 4
       run: |
         set -eu
         v="16-robolectric-13921718-i7"

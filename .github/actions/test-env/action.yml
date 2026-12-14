@@ -53,12 +53,29 @@ runs:
         for v in "14-robolectric-10818077-i7" "16-robolectric-13921718-i7"; do
           a="android-all-instrumented-$v"
           dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
-          base="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$v/$a"
           mkdir -p "$dir"
           for ext in jar pom jar.sha512 pom.sha512; do
             if [ ! -f "$dir/$a.$ext" ]; then
               echo "fetching $a.$ext"
-              curl -fsSL --retry 3 --max-time 240 -o "$dir/$a.$ext" "$base.$ext"
+              # Mirrors in order: repo1 has served transient 404s to runner
+              # IPs (run 49343752278) while the same URLs fetched fine
+              # minutes apart elsewhere; Maven Central's other hosts are
+              # equivalent copies, so fall through rather than fail.
+              for base in \
+                "https://repo1.maven.org/maven2" \
+                "https://repo.maven.apache.org/maven2" \
+                "https://maven-central.storage-download.googleapis.com/maven2"; do
+                url="$base/org/robolectric/android-all-instrumented/$v/$a.$ext"
+                if curl -fsSL --retry 3 --retry-delay 3 --max-time 240 -o "$dir/$a.$ext" "$url"; then
+                  break
+                fi
+                echo "::warning::fetch failed from $base, trying next mirror"
+                rm -f "$dir/$a.$ext"
+              done
+              if [ ! -s "$dir/$a.$ext" ]; then
+                echo "::error::could not fetch $a.$ext from any mirror"
+                exit 1
+              fi
             fi
           done
         done

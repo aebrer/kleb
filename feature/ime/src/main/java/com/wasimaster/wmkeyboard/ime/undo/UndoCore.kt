@@ -154,7 +154,7 @@ class UndoCore(
                     val undo = try {
                         rt.shouldUndo(p.typed, p.corrected, prefix, suffix)
                     } catch (e: Throwable) {
-                        Log.e(TAG, "undo evaluation failed", e)
+                        UndoDebugLog.log(TAG, "undo evaluation failed", Log.ERROR, e)
                         false
                     }
                     UndoDebugLog.log(TAG, "eval: \"${p.typed}\" -> \"${p.corrected}\" verdict=$undo pre=[$prefix] post=[$suffix]")
@@ -164,7 +164,7 @@ class UndoCore(
                         if (idx < 0) return@post // retired meanwhile: user got there first
                         if (revert(p.typed, p.corrected, undo, p.before)) {
                             pending.removeAt(idx)
-                            Log.i(
+                            UndoDebugLog.log(
                                 TAG,
                                 if (undo) "undo: restored \"${p.typed}\" over correction \"${p.corrected}\""
                                 else "mark cleared: \"${p.corrected}\" stands",
@@ -173,13 +173,18 @@ class UndoCore(
                             p.retries++
                             if (p.retries >= MAX_RETRIES) {
                                 pending.removeAt(idx)
-                                Log.w(
+                                UndoDebugLog.log(
                                     TAG,
                                     "rewrite not verifiable after $MAX_RETRIES attempts, mark left: " +
                                         "\"${p.typed}\" / \"${p.corrected}\"",
+                                    Log.WARN,
                                 )
                             } else {
-                                Log.w(TAG, "rewrite not verifiable, retry at a later boundary: \"${p.typed}\" / \"${p.corrected}\"")
+                                UndoDebugLog.log(
+                                    TAG,
+                                    "rewrite not verifiable, retry at a later boundary: \"${p.typed}\" / \"${p.corrected}\"",
+                                    Log.WARN,
+                                )
                             }
                         }
                     }

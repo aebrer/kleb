@@ -30,7 +30,7 @@ object UndoBoot {
     ): UndoModelRuntime? {
         UndoDebugLog.init(context) // KLEB-DEBUG-LOG (remove with UndoDebugLog)
         if (!autoCorrectionEnabled) {
-            Log.i(LlamaUndoModelRuntime.TAG, "autocorrect disabled; undo model not preloaded")
+            UndoDebugLog.log(LlamaUndoModelRuntime.TAG, "autocorrect disabled; undo model not preloaded")
             return null
         }
         val rt = create(context)

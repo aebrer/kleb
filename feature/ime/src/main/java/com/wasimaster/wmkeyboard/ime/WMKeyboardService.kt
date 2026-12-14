@@ -5942,24 +5942,6 @@ open class WMKeyboardService : InputMethodService() {
         // keyboard without a word to the user, so the crash record has to be
         // armed before anything that could crash runs.
         DebugLog.attach(this)
-        // kleb: preload the undo model on its background worker when
-        // autocorrect is enabled; never blocks the start path. The saved
-        // setting arrives asynchronously from DataStore, so the guard runs on
-        // the first real emission: reading _uiState in onCreate would always
-        // see the default and never honor an autocorrect-off user, and a
-        // mid-session enable must still boot the runtime once it lands.
-        serviceScope.launch {
-            var booted = false
-            settingsRepository.settings.collect { s ->
-                val enabled = s.correction.enabled
-                if (!booted) {
-                    booted = true
-                    UndoBoot.onImeStart(this@WMKeyboardService, enabled)
-                } else if (enabled && UndoBoot.runtime == null) {
-                    UndoBoot.onImeStart(this@WMKeyboardService, enabled)
-                }
-            }
-        }
         // The keyboard's own strings in a language the standard GitHub build
         // downloaded (LanguagePackResources); nothing on other builds.
         com.wasimaster.wmkeyboard.core.modules.LanguagePackResources.attach(resources)
@@ -6147,6 +6129,29 @@ open class WMKeyboardService : InputMethodService() {
         // scan — stays broken until it is initialized by hand.
         if (userUnlocked) MlKitInit.ensure(this)
         settingsRepository = SettingsRepository(this)
+        // kleb: preload the undo model on its background worker when
+        // autocorrect is enabled; never blocks the start path. The saved
+        // setting arrives asynchronously from DataStore, so the guard runs on
+        // the first real emission: reading _uiState in onCreate would always
+        // see the default and never honor an autocorrect-off user, and a
+        // mid-session enable must still boot the runtime once it lands.
+        // ORDERING HAZARD: serviceScope is Main.immediate, so this launch's
+        // body runs synchronously inside the launch call on the main thread.
+        // It must stay BELOW the settingsRepository assignment above — a
+        // lateinit read before that assignment throws into the uncaught
+        // handler and kills the process at every IME start.
+        serviceScope.launch {
+            var booted = false
+            settingsRepository.settings.collect { s ->
+                val enabled = s.correction.enabled
+                if (!booted) {
+                    booted = true
+                    UndoBoot.onImeStart(this@WMKeyboardService, enabled)
+                } else if (enabled && UndoBoot.runtime == null) {
+                    UndoBoot.onImeStart(this@WMKeyboardService, enabled)
+                }
+            }
+        }
         // The shade's buttons reach the keyboard through this, and only while
         // there is a keyboard for them to reach. See [KeyboardControls].
         KeyboardControls.host = keyboardControlHost

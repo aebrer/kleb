@@ -11,10 +11,12 @@ alongside the weights in every distribution.
 Stages into app/weights/models/ (gitignored):
     Qwen3-0.6B-Q4_K_M.gguf   the weights
     NOTICE                   attribution (copied from the repo root)
-    LICENSE                  Apache-2.0 text (copied from LICENSE-Apache-2.0)
+    LICENSE                  Apache-2.0 text (copied from tools/licenses/Apache-2.0.txt)
 
-Self-skips when the staged file is present and its hash matches, so repeated
-builds (and CI cache restores) cost only one hash pass.
+Self-skips the fetch when the staged file is present and its hash matches, so
+repeated builds (and CI cache restores) cost only one hash pass; the
+attribution package is re-staged on that path too, so a staging dir can never
+ship the weights without the texts.
 """
 
 import hashlib
@@ -71,10 +73,24 @@ def download(url: str, dest: Path) -> None:
         shutil.copyfileobj(resp, out, 1 << 20)
 
 
+def stage_attribution() -> None:
+    """The attribution package ships with the weights in every distribution
+    (issue 12) — including the skip path below, so a staging dir that already
+    holds a verified gguf can never ship without the texts. The Apache-2.0
+    text lives under tools/licenses/ because the re-base ended the root
+    LICENSE-Apache-2.0 (root LICENSE is now the WMKeyboard base's MIT) and
+    tools/*.txt is guarded against probe data; this file attributes the
+    weights, not kleb's own code license."""
+    STAGING_DIR.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(REPO_ROOT / "NOTICE", STAGING_DIR / "NOTICE")
+    shutil.copyfile(REPO_ROOT / "tools" / "licenses" / "Apache-2.0.txt", STAGING_DIR / "LICENSE")
+
+
 def main() -> int:
     staged = STAGING_DIR / FILE_NAME
     if staged.is_file():
         if verify(staged):
+            stage_attribution()
             print(f"weights already staged and verified: {staged}")
             return 0
         print(f"staged file failed verification; re-fetching", file=sys.stderr)
@@ -106,13 +122,7 @@ def main() -> int:
             )
             return 1
 
-    # Attribution package ships with the weights in every distribution (issue 12).
-    # The Apache-2.0 text lives under tools/licenses/ because the re-base ended
-    # the root LICENSE-Apache-2.0 (root LICENSE is now the WMKeyboard base's MIT)
-    # and tools/*.txt is guarded against probe data; this file attributes the
-    # weights, not kleb's own code license.
-    shutil.copyfile(REPO_ROOT / "NOTICE", STAGING_DIR / "NOTICE")
-    shutil.copyfile(REPO_ROOT / "tools" / "licenses" / "Apache-2.0.txt", STAGING_DIR / "LICENSE")
+    stage_attribution()
     return 0
 
 

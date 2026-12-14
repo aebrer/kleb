@@ -57,7 +57,7 @@ class CurrentLayoutTest {
     private fun state(
         spec: com.wasimaster.wmkeyboard.core.layout.LayoutSpec = BuiltInLayouts.QWERTY,
         fieldKind: FieldKind = FieldKind.TEXT,
-        settings: KeyboardSettings = KeyboardSettings(),
+        settings: KeyboardSettings = globeSheet(),
     ) = KeyboardUiState(
         settings = settings,
         layouts = setOf(spec),
@@ -199,7 +199,18 @@ class CurrentLayoutTest {
         assertEquals("Code", currentLayout(s).rows[0][0].label)
     }
 
+    /**
+     * The globe seat this file's mechanics tests assume. kleb bakes Drew's
+     * device settings (globe key hidden, globe-as-emoji off) as the new-user
+     * product defaults — his call, recorded at the SettingsRepository — and
+     * this file verifies layout mechanics under an explicit globe seat rather
+     * than inheriting the product default. Per-test overrides stand.
+     */
+    private fun globeSheet(): KeyboardSettings =
+        KeyboardSettings(showGlobeKey = true, globeAsEmoji = true)
+
     private fun plain(): KeyboardSettings = KeyboardSettings(
+        showGlobeKey = true,
         globeAsEmoji = false,
         swapCommaAndGlobe = false,
         numberRow = false,
@@ -391,7 +402,7 @@ class CurrentLayoutTest {
     @Test
     fun `hold actions follow the globe seat into the emoji key`() {
         val settings = withBottomRow(
-            KeyboardSettings(swapCommaAndGlobe = false),
+            globeSheet().copy(swapCommaAndGlobe = false),
             holdKey = HoldActionsKey.GLOBE,
             holdActions = listOf(undo),
         )
@@ -424,7 +435,7 @@ class CurrentLayoutTest {
     /** The With emoji row keeps its 🌐 key a language key, though the emoji preference ships on. */
     @Test
     fun `the with emoji preset keeps one emoji key and the globe`() {
-        val settings = withBottomRow(KeyboardSettings(), preset = BottomRowPreset.WITH_EMOJI)
+        val settings = withBottomRow(globeSheet(), preset = BottomRowPreset.WITH_EMOJI)
         val bottom = currentLayout(state(settings = settings)).rows.last()
         assertEquals(1, bottom.count { it.action == KeyAction.Emoji })
         assertEquals(1, bottom.count { it.action == KeyAction.LanguageSwitch })
@@ -470,7 +481,7 @@ class CurrentLayoutTest {
 
     /** The same layout set, widened the way the service widens it on a tablet. */
     private fun tabletState(
-        settings: KeyboardSettings = KeyboardSettings(),
+        settings: KeyboardSettings = globeSheet(),
         fieldKind: FieldKind = FieldKind.TEXT,
     ): KeyboardUiState {
         val spec = BuiltInLayouts.QWERTY
@@ -499,7 +510,7 @@ class CurrentLayoutTest {
         for (comma in listOf(true, false)) {
             for (globe in listOf(true, false)) {
                 val s = tabletState(
-                    KeyboardSettings(commaAsEmoji = comma, globeAsEmoji = globe),
+                    globeSheet().copy(commaAsEmoji = comma, globeAsEmoji = globe),
                 )
                 val keys = currentLayout(s).keys()
                 assertEquals(
@@ -537,7 +548,7 @@ class CurrentLayoutTest {
     fun `the comma and globe keys trade places`() {
         val plain = currentLayout(state(settings = plain())).rows.last()
         val swapped = currentLayout(
-            state(settings = KeyboardSettings(globeAsEmoji = false, swapCommaAndGlobe = true)),
+            state(settings = globeSheet().copy(globeAsEmoji = false, swapCommaAndGlobe = true)),
         ).rows.last()
         val comma = plain.indexOfFirst { it.role == KeyRole.Comma }
         val globe = plain.indexOfFirst { it.action == KeyAction.LanguageSwitch }
@@ -555,7 +566,7 @@ class CurrentLayoutTest {
     @Test
     fun `the swap carries the emoji key with it`() {
         val row = currentLayout(
-            state(settings = KeyboardSettings(globeAsEmoji = true, swapCommaAndGlobe = true)),
+            state(settings = globeSheet().copy(swapCommaAndGlobe = true)),
         ).rows.last()
         val emoji = row.indexOfFirst { it.action == KeyAction.Emoji }
         val comma = row.indexOfFirst { it.role == KeyRole.Comma }
@@ -586,7 +597,7 @@ class CurrentLayoutTest {
      */
     @Test
     fun `a layer laid out by hand is drawn as it is stored`() {
-        val s = state(spec = laidOutQwerty(), settings = KeyboardSettings(globeAsEmoji = false))
+        val s = state(spec = laidOutQwerty(), settings = globeSheet().copy(globeAsEmoji = false))
         val stored = s.layouts.letters.rows.last()
         val drawn = currentLayout(s).rows.last()
         assertEquals(stored.map { it.label to it.action }, drawn.map { it.label to it.action })
@@ -1166,7 +1177,7 @@ class CurrentLayoutTest {
         val row = currentLayout(
             state(
                 retyped,
-                settings = KeyboardSettings(globeAsEmoji = false, swapCommaAndGlobe = true),
+                settings = globeSheet().copy(globeAsEmoji = false, swapCommaAndGlobe = true),
             ),
         ).rows.last()
         assertEquals(KeyAction.Shift, row[0].action)

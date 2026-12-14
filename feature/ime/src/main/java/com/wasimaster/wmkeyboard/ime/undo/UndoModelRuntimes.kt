@@ -11,7 +11,8 @@ import java.io.File
  * The code-level swap point for the decision model: substituting the model
  * means building your own fork — change this factory, the weights pipeline
  * (tools/fetch_weights.py + the pinned constants), and the judgment contract
- * (likelihood margin in LlamaUndoModelRuntime). There is no in-app picker by
+ * (the CommitPrompt template plus the native single-token candidates and
+ * calibrated margin bar in kleb_undo_runtime.cpp). There is no in-app picker by
  * design.
  */
 object UndoModelRuntimes {

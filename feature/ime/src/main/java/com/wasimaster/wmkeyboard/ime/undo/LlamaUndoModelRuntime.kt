@@ -12,9 +12,9 @@ import java.util.concurrent.Executors
 
 /**
  * The default llama.cpp-backed [UndoModelRuntime]: bundles the default weights
- * (kleb issue 12 record), runs the likelihood evaluation on a dedicated
- * background worker, and keeps the model resident for the IME's lifetime (the
- * validated shape from issue 8's prototype measurements).
+ * (kleb issue 12 record), runs the CommitPrompt candidate judgment on a
+ * dedicated background worker, and keeps the model resident for the IME's
+ * lifetime (the validated shape from issue 8's prototype measurements).
  *
  * Threading contract: every native call — load and inference — runs on this
  * runtime's single worker thread; [shouldUndo] marshals to that worker and

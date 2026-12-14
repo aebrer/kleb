@@ -80,6 +80,23 @@ jobs:
           key: kleb-weights-${{ hashFiles('tools/fetch_weights.py') }}
           restore-keys: kleb-weights-
 
+      # kleb CI budget (review round 2, finding 2): the unitTests aggregate
+      # pulls :core:language, whose Test tasks depend on buildHostEngine — a
+      # cargo release build of wm-engine. Cold, that build alone eats a large
+      # share of the 6-minute budget, and a timeout-killed run writes no cache
+      # entry, so the pipeline could never bootstrap itself to a warm pass.
+      # Cache the cargo home and the task's output dir: on a warm run the Exec
+      # task's declared outputs already exist and the build is skipped.
+      - name: Cache cargo host-engine build
+        uses: actions/cache@v4
+        with:
+          path: |
+            native/wm-engine-jni/target
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: kleb-cargo-${{ hashFiles('native/wm-engine-jni/build-host.sh', 'native/wm-engine/Cargo.toml', 'native/wm-engine/build.rs', 'native/wm-engine/src/**', 'native/wm-engine/data/**', 'native/wm-engine-jni/Cargo.toml', 'native/wm-engine-jni/Cargo.lock', 'native/wm-engine-jni/src/**', 'app/src/main/assets/avro/**') }}
+          restore-keys: kleb-cargo-
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 

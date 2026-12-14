@@ -167,7 +167,7 @@ class GlobeInPlaceTest {
             letters,
         )
         val state = KeyboardUiState(
-            settings = KeyboardSettings(globeAsEmoji = false, swapCommaAndGlobe = false),
+            settings = KeyboardSettings(showGlobeKey = true, globeAsEmoji = false, swapCommaAndGlobe = false),
             layouts = odd,
             layoutMode = LayoutMode.LETTERS,
         )

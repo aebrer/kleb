@@ -11,7 +11,13 @@ class StripAtRestReasonTest {
 
     @Test
     fun `it matters where the tools and the words share a row`() {
-        assertNull(stripAtRestBlock(ToolbarBehavior()))
+        // kleb's new-user toolbar placement is ON_SWIPE (Drew's device
+        // setting, 2026-12-12), not upstream's STRIP: under kleb's default the
+        // strip does not rest on the words, so the setting matters there too.
+        assertEquals(
+            StripAtRestBlock.ALREADY_VISIBLE,
+            stripAtRestBlock(ToolbarBehavior()),
+        )
         assertNull(stripAtRestBlock(ToolbarBehavior(placement = ToolbarPlacement.STRIP)))
     }
 

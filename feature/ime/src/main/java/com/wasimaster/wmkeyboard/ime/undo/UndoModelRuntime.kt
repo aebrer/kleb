@@ -11,7 +11,9 @@ package com.wasimaster.wmkeyboard.ime.undo
  * with its suggested correction was wrong — and restores the typed word when
  * it was. The judgment runs on the System 1 decision model, after the swap,
  * as surrounding context arrives; it never blocks the typing path. Inference
- * is native (llama.cpp); the decision logic stays in Kotlin.
+ * and the calibrated verdict bar are native (llama.cpp,
+ * kleb_undo_runtime.cpp); the Kotlin side builds the prompt and maps the
+ * verdict.
  *
  * The default implementation ([LlamaUndoModelRuntime]) runs inference on a
  * dedicated background worker and preloads its weights at keyboard start,

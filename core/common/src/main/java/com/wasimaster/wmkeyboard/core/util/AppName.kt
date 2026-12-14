@@ -23,8 +23,10 @@ import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
  * default one, and a service would lose its grant. Those keep the full name.
  */
 object AppName {
-    /** The short name, as the manifest's `app_name_short` has it. A name, so never translated. */
-    const val SHORT = "WMK"
+    /** The short name, as the manifest's `app_name_short` has it. A name, so never translated.
+     *  kleb's re-brand set the manifest's short name to "kleb" (2d9d39fa); this
+     *  constant is what the share sheet and the gate test pin it against. */
+    const val SHORT = "kleb"
 
     /** `LauncherName.SHORT_ALIAS`: off its default exactly while the short name is on. */
     private const val LAUNCHER_SHORT_ALIAS = "com.wasimaster.wmkeyboard.app.LauncherShortName"

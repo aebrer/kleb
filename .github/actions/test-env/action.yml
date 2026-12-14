@@ -1,0 +1,95 @@
+name: kleb test environment
+description: >
+  Shared setup for every job that runs unit tests: checkout, JDK 21, the
+  Gradle setup action, the Robolectric jar caches, the weights cache, the
+  cargo host-engine cache, and an executable gradlew. Lives here so the
+  shard jobs and the libraries job stay identical setup and ci.yml carries
+  only what differs between them.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+
+    # JDK 21+: the vendored Robolectric suite pins sdk=36, whose android-all
+    # jars require Java 21+. The Android build itself works on JDK 17+.
+    - name: Set up JDK
+      uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+
+    - uses: gradle/actions/setup-gradle@v4
+      with:
+        # Default policy saves Gradle state only from main-branch jobs, so
+        # PR runs stay cold forever and the test budget (AGENTS.md) is
+        # unreachable on cold compiles. Same-repo PR runs may write caches
+        # (GitHub scopes them to the branch/PR).
+        cache-read-only: false
+
+    # Robolectric downloads its android-all-instrumented jars (~400 MB) into
+    # ~/.m2 at test runtime — outside the Gradle user home that setup-gradle
+    # caches — so every run would otherwise re-download them. Keyed on the
+    # build file that pins the Robolectric version.
+    - name: Cache Robolectric jars
+      uses: actions/cache@v4
+      with:
+        path: ~/.m2/repository/org/robolectric
+        key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
+        restore-keys: robolectric-${{ runner.os }}-
+
+    # Robolectric's runtime resolver fetches the android-all-instrumented jar
+    # (~213 MB; sdk=36 per robolectric.properties) from the test JVM on first
+    # use — on CI that fetch stalled in silence and hung the test task (runs
+    # 48858957088, 48869155518, 48871669945). Pre-fetch over the runner's
+    # normal network into the Maven-local layout the resolver checks first;
+    # the cache step above keeps it warm across runs. The cache key changes
+    # with app/build.gradle.kts; if a future Robolectric bump wants a
+    # different version, the resolver falls back to its runtime fetch.
+    - name: Pre-fetch Robolectric android-all jar
+      timeout-minutes: 4
+      run: |
+        set -eu
+        v="16-robolectric-13921718-i7"
+        a="android-all-instrumented-$v"
+        dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
+        base="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$v/$a"
+        mkdir -p "$dir"
+        for ext in jar pom jar.sha512 pom.sha512; do
+          if [ ! -f "$dir/$a.$ext" ]; then
+            echo "fetching $a.$ext"
+            curl -fsSL --retry 3 --max-time 240 -o "$dir/$a.$ext" "$base.$ext"
+          fi
+        done
+        ls -la "$dir"
+      shell: bash
+
+    # kleb (issue 16): the build fetches + hash-verifies the default model
+    # weights (tools/fetch_weights.py, wired to preBuild). Restoring the
+    # staged dir keeps the 397 MB download out of the test budget; the
+    # script self-skips when the staged file verifies. The bootstrap job
+    # owns the save; these restores only read it.
+    - name: Cache default weights
+      uses: actions/cache@v4
+      with:
+        path: app/weights
+        key: kleb-weights-${{ hashFiles('tools/fetch_weights.py') }}
+        restore-keys: kleb-weights-
+
+    # :core:language's Test tasks depend on buildHostEngine — a cargo release
+    # build of wm-engine. The bootstrap job saves this cache on its success;
+    # test jobs restore it so the Exec task's declared outputs already exist
+    # and the build is skipped.
+    - name: Cache cargo host-engine build
+      uses: actions/cache@v4
+      with:
+        path: |
+          native/wm-engine-jni/target
+          ~/.cargo/registry
+          ~/.cargo/git
+        key: kleb-cargo-${{ hashFiles('native/wm-engine-jni/build-host.sh', 'native/wm-engine/Cargo.toml', 'native/wm-engine/build.rs', 'native/wm-engine/src/**', 'native/wm-engine/data/**', 'native/wm-engine-jni/Cargo.toml', 'native/wm-engine-jni/Cargo.lock', 'native/wm-engine-jni/src/**', 'app/src/main/assets/avro/**') }}
+        restore-keys: kleb-cargo-
+
+    - name: Grant execute permission for gradlew
+      run: chmod +x gradlew
+      shell: bash

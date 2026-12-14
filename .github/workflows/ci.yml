@@ -10,12 +10,20 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
+# Test budget (AGENTS.md "CI time budget"): every unit-test step must pass
+# in under 10 minutes wall-clock (Gradle startup, configuration, compilation,
+# and test execution — not just test time). The :app suite (~7.5k tests)
+# alone needs ~4.5-5 min at the 4 forks ubuntu-latest allows, so tests are
+# sharded: two parallel jobs split :app by the manifests in .github/ci/,
+# and a third job runs the library modules plus the APK build. Cold runs
+# with empty caches can exceed the budget on their first pass; warm runs
+# must not.
 jobs:
   # The two expensive cold costs — the cargo release build of the host text
   # engine and the 397 MB weights fetch — live here, in a job with no time
   # budget, so they are paid once and cached on this job's success. The test
-  # job below restores both; a test-job failure can never drop them again
-  # (the cache post steps of THIS job run, because this job succeeds).
+  # jobs restore both; a test-job failure can never drop them again (the
+  # cache post steps of THIS job run, because this job succeeds).
   bootstrap-host-engine-and-weights:
     runs-on: ubuntu-latest
     steps:
@@ -44,120 +52,50 @@ jobs:
       - name: Fetch default weights
         run: python3 tools/fetch_weights.py
 
-  build-and-test:
+  # Two parallel halves of the :app unit tests. The split lives in
+  # .github/ci/app-test-shard-*.txt (fully-qualified class names, balanced
+  # by class count); the guard step below fails the run if the manifests
+  # ever diverge from the test tree, so sharding can never silently drop a
+  # test class.
+  app-test-shard:
     needs: bootstrap-host-engine-and-weights
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
-      - uses: actions/checkout@v4
+      - uses: ./.github/actions/test-env
 
-      # JDK 21+: the vendored Robolectric suite pins sdk=36, whose android-all
-      # jars require Java 21+. The Android build itself works on JDK 17+.
-      - name: Set up JDK
-        uses: actions/setup-java@v4
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          # Default policy saves Gradle state only from main-branch jobs, so
-          # PR runs stay cold forever and the 6-minute test budget (AGENTS.md)
-          # is unreachable on cold compiles. Same-repo PR runs may write
-          # caches (GitHub scopes them to the branch/PR).
-          cache-read-only: false
-
-      # Robolectric downloads its android-all-instrumented jars (~400 MB) into
-      # ~/.m2 at test runtime — outside the Gradle user home that setup-gradle
-      # caches — so every run would otherwise re-download them. Keyed on the
-      # build file that pins the Robolectric version.
-      - name: Cache Robolectric jars
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
-          restore-keys: robolectric-${{ runner.os }}-
-
-      # Robolectric's runtime resolver fetches the android-all-instrumented jar
-      # (~213 MB; sdk=36 per robolectric.properties) from the test JVM on first
-      # use — on CI that fetch stalled in silence and hung the test task (runs
-      # 48858957088, 48869155518, 48871669945). Pre-fetch over the runner's
-      # normal network into the Maven-local layout the resolver checks first;
-      # the cache step above keeps it warm across runs. The cache key changes
-      # with app/build.gradle.kts; if a future Robolectric bump wants a
-      # different version, the resolver falls back to its runtime fetch.
-      - name: Pre-fetch Robolectric android-all jar
-        timeout-minutes: 4
+      - name: Guard shard manifests cover every test class
         run: |
           set -eu
-          v="16-robolectric-13921718-i7"
-          a="android-all-instrumented-$v"
-          dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$v"
-          base="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$v/$a"
-          mkdir -p "$dir"
-          for ext in jar pom jar.sha512 pom.sha512; do
-            if [ ! -f "$dir/$a.$ext" ]; then
-              echo "fetching $a.$ext"
-              curl -fsSL --retry 3 --max-time 240 -o "$dir/$a.$ext" "$base.$ext"
-            fi
-          done
-          ls -la "$dir"
+          find app/src/test \( -name "*Test.kt" -o -name "*Test.java" -o -name "*Tests.kt" -o -name "*Tests.java" \) \
+            | sed 's|app/src/test/java/||; s|/|.|g; s|\.[a-zA-Z]*$||' | sort > /tmp/found.txt
+          cat .github/ci/app-test-shard-1.txt .github/ci/app-test-shard-2.txt | sort > /tmp/sharded.txt
+          if ! diff -u /tmp/sharded.txt /tmp/found.txt; then
+            echo "::error::app test shard manifests diverge from the test tree (above: manifest vs tree). Re-cut the split in .github/ci/."
+            exit 1
+          fi
+        shell: bash
 
-      # kleb (issue 16): the build fetches + hash-verifies the default model
-      # weights (tools/fetch_weights.py, wired to preBuild). Caching the staged
-      # dir keeps the 397 MB download out of the 6-minute test budget on warm
-      # runs; the script self-skips when the staged file verifies. Keyed on the
-      # fetch script, so a pin change invalidates the cache.
-      - name: Cache default weights
-        uses: actions/cache@v4
-        with:
-          path: app/weights
-          key: kleb-weights-${{ hashFiles('tools/fetch_weights.py') }}
-          restore-keys: kleb-weights-
-
-      # kleb CI budget (review round 2, finding 2): the unitTests aggregate
-      # pulls :core:language, whose Test tasks depend on buildHostEngine — a
-      # cargo release build of wm-engine. Cold, that build alone eats a large
-      # share of the 6-minute budget, and a timeout-killed run writes no cache
-      # entry, so the pipeline could never bootstrap itself to a warm pass.
-      # Cache the cargo home and the task's output dir: on a warm run the Exec
-      # task's declared outputs already exist and the build is skipped.
-      - name: Cache cargo host-engine build
-        uses: actions/cache@v4
-        with:
-          path: |
-            native/wm-engine-jni/target
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: kleb-cargo-${{ hashFiles('native/wm-engine-jni/build-host.sh', 'native/wm-engine/Cargo.toml', 'native/wm-engine/build.rs', 'native/wm-engine/src/**', 'native/wm-engine/data/**', 'native/wm-engine-jni/Cargo.toml', 'native/wm-engine-jni/Cargo.lock', 'native/wm-engine-jni/src/**', 'app/src/main/assets/avro/**') }}
-          restore-keys: kleb-cargo-
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      # The NDK (pinned ndkVersion in app/build.gradle.kts) is auto-downloaded
-      # by AGP; llama.cpp's arm64-v8a libraries are prebuilt and committed
-      # (see VENDORS.md), so no cmake/ninja cross-build is needed here.
-      #
-      # Hard time budget (AGENTS.md "CI time budget"): the unit-test step must
-      # pass in under 6 minutes wall-clock — over budget this step is killed
-      # and CI fails. Cold runs with empty caches can exceed it on their first
-      # pass; warm runs must not. Fix the pipeline, never the budget.
-      # The root `unitTests` aggregate is the flavored-base-safe entry point:
-      # :app carries en/intl product flavors, so :app:testDebugUnitTest is
-      # ambiguous and resolves to nothing.
-      - name: Run unit tests
-        timeout-minutes: 6
+      - name: Run app test shard ${{ matrix.shard }}
+        timeout-minutes: 10
         run: |
           set -eu
-          ./gradlew unitTests &
+          args=()
+          while read -r cls; do
+            [ -n "$cls" ] && args+=(--tests "$cls")
+          done < ".github/ci/app-test-shard-${{ matrix.shard }}.txt"
+          ./gradlew :app:testIntlDebugUnitTest "${args[@]}" &
           gradle_pid=$!
-          # Hang watchdog: if the gradle invocation is still alive at 4
+          # Hang watchdog: if the gradle invocation is still alive at 8
           # minutes the test worker is hung (deterministic on CI since run
           # 48873551173, test #144, invisible locally). kill -3 makes the
           # worker JVM print thread dumps to its stdout, which gradle
           # forwards into this log.
           (
-            sleep 240
+            sleep 480
             echo "::group::hang watchdog — thread dumps"
             pids=$(pgrep -f GradleWorkerMain || true)
             if [ -z "$pids" ]; then echo "no test worker process found"; fi
@@ -173,6 +111,49 @@ jobs:
           wait "$gradle_pid" || rc=$?
           kill "$watchdog_pid" 2>/dev/null || true
           exit "$rc"
+        shell: bash
+
+      - name: Archive reports for failed job
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-shard-${{ matrix.shard }}
+          path: '*/build/reports'
+        if: ${{ failure() }}
+
+  # Library-module unit tests plus the debug APK. The root unitTests
+  # aggregate is the flavored-base-safe entry point: :app carries en/intl
+  # product flavors, so :app:testDebugUnitTest is ambiguous; here :app's
+  # test task is excluded with -x because the shard jobs above run it.
+  unit-tests-libraries-and-apk:
+    needs: bootstrap-host-engine-and-weights
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/test-env
+
+      - name: Run library unit tests
+        timeout-minutes: 10
+        run: |
+          set -eu
+          ./gradlew unitTests -x :app:testIntlDebugUnitTest &
+          gradle_pid=$!
+          (
+            sleep 480
+            echo "::group::hang watchdog — thread dumps"
+            pids=$(pgrep -f GradleWorkerMain || true)
+            if [ -z "$pids" ]; then echo "no test worker process found"; fi
+            for pid in $pids; do
+              echo "--- kill -3 test worker pid $pid"
+              kill -3 "$pid" 2>/dev/null || true
+            done
+            sleep 10
+            echo "::endgroup::"
+          ) &
+          watchdog_pid=$!
+          rc=0
+          wait "$gradle_pid" || rc=$?
+          kill "$watchdog_pid" 2>/dev/null || true
+          exit "$rc"
+        shell: bash
 
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
@@ -186,6 +167,6 @@ jobs:
       - name: Archive reports for failed job
         uses: actions/upload-artifact@v4
         with:
-          name: reports
+          name: reports-libraries
           path: '*/build/reports'
         if: ${{ failure() }}

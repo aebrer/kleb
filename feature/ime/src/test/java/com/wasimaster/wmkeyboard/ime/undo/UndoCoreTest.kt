@@ -285,11 +285,13 @@ class UndoCoreTest {
         core.onCorrectionCommitted("stoor", "store", "before ")
         core.onWordBoundary()
         assertTrue(entered.await(3, TimeUnit.SECONDS))
-        // The verdict is still blocked in flight across off -> on, so only
-        // the generation check (not the !enabled check) can drop it when it
-        // finally lands after re-enabling.
+        // The verdict is still blocked in flight across off -> on. Re-commit
+        // the identical swap after re-enabling so the pending lookup would
+        // find a live entry: only the generation check (not !enabled, and
+        // not the queue clear on disable) can drop the late verdict.
         core.setEnabled(false)
         core.setEnabled(true)
+        core.onCorrectionCommitted("stoor", "store", "before ")
         release.countDown()
         shadowOf(Looper.getMainLooper()).idle()
         Thread.sleep(100)

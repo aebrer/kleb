@@ -169,6 +169,36 @@ class ModelUndoServiceTest {
         assertEquals("teh adn ", editor.text.toString())
     }
 
+    private fun backspace(service: GlideKeyboard) =
+        service.onKey(Key(label = "⌫", action = KeyAction.Delete))
+
+    @Test
+    fun `off-period marks are cleared without the model and Backspace undo still works`() {
+        val editor = RecordingEditor()
+        val service = keyboard(editor)
+        val fake = FakeRuntime()
+        service.reconcileModelUndo(settings(modelUndoEnabled = false)) { fake }
+        assertFalse(coreEnabled(service))
+
+        // One corrected word while off: autocorrect commits "the ", then the
+        // disabled boundary drains it through the non-model clearMark path,
+        // whose only field effect is re-committing the word itself
+        // (deleteSurroundingText + commitText) — observable in commits.
+        typeWords(service, "teh")
+        assertEquals("the ", editor.text.toString())
+        assertTrue(
+            "non-model mark cleanup did not re-commit the word; commits=${editor.commits}",
+            editor.commits.count { it == "the" } >= 2,
+        )
+        assertEquals(0, fake.calls)
+        assertNull(UndoBoot.runtime)
+
+        // Backspace undo of the correction still works with the model off.
+        backspace(service)
+        backspace(service)
+        assertEquals("teh", editor.text.toString())
+    }
+
     @Test
     fun `re-enabling through the settings seam restores model judgment`() {
         val editor = RecordingEditor()

@@ -55,4 +55,11 @@ interface UndoModelRuntime {
      * old runtime's native unload. No-op when no unload is pending.
      */
     fun awaitTeardown() {}
+
+    /**
+     * Whether teardown enqueued by the most recent [unload] is still
+     * running. [UndoBoot] uses this to defer replacement creation off the
+     * calling thread instead of blocking it. Default: no pending teardown.
+     */
+    fun hasPendingTeardown(): Boolean = false
 }

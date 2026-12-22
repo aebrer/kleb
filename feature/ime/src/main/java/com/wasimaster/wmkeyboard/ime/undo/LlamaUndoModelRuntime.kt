@@ -147,6 +147,11 @@ class LlamaUndoModelRuntime(
         unloadDone?.await()
     }
 
+    override fun hasPendingTeardown(): Boolean {
+        val done = unloadDone
+        return done != null && done.count > 0
+    }
+
     /**
      * Runs one evaluation on the worker and blocks the caller for the verdict.
      * Off the typing path by contract (see class KDoc). Returns false — no

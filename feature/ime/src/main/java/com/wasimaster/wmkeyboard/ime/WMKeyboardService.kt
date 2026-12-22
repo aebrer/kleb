@@ -3410,7 +3410,12 @@ open class WMKeyboardService : InputMethodService() {
     private val undoChain = ArrayDeque<UndoableCorrection>()
 
     /** kleb: automatic undo glue — background judgment of committed swaps. */
-    private val klebUndo = UndoCore(runtimeFor = { UndoBoot.runtime }, probe = ::klebProbe, revert = ::klebDecision)
+    private val klebUndo = UndoCore(
+        runtimeFor = { UndoBoot.runtime },
+        probe = ::klebProbe,
+        revert = ::klebDecision,
+        clearMark = ::clearCorrectionMark,
+    )
 
     /** How much field text kleb hands the model as context at a word boundary. */
     private val KLEB_UNDO_CONTEXT_CHARS = 128
@@ -6141,15 +6146,14 @@ open class WMKeyboardService : InputMethodService() {
         // lateinit read before that assignment throws into the uncaught
         // handler and kills the process at every IME start.
         serviceScope.launch {
-            var booted = false
             settingsRepository.settings.collect { s ->
-                val enabled = s.correction.enabled
-                if (!booted) {
-                    booted = true
-                    UndoBoot.onImeStart(this@WMKeyboardService, enabled)
-                } else if (enabled && UndoBoot.runtime == null) {
-                    UndoBoot.onImeStart(this@WMKeyboardService, enabled)
-                }
+                // Effective model-undo state: global autocorrect AND the
+                // model-based undo preference. Reconciles the runtime
+                // (preload on, unload off) and the core's disabled state on
+                // every emission, including mid-session toggles.
+                val effective = s.correction.enabled && s.correction.modelUndoEnabled
+                UndoBoot.update(this@WMKeyboardService, s.correction.enabled, s.correction.modelUndoEnabled)
+                klebUndo.setEnabled(effective)
             }
         }
         // The shade's buttons reach the keyboard through this, and only while

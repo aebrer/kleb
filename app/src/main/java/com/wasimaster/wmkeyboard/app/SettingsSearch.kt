@@ -436,6 +436,7 @@ private fun SearchStrings.typingCorrectionsRows(): List<SettingsSearchEntry> {
     )
     return listOf(
         row(R.string.typing_autocorrect_title, R.string.typing_autocorrect_subtitle, weight = EntryWeight.PRIMARY),
+        row(R.string.typing_model_undo_title, R.string.typing_model_undo_subtitle),
         row(R.string.typing_autocorrect_confidence_title, R.string.typing_autocorrect_confidence_subtitle),
         row(R.string.typing_space_takes_top_title, R.string.typing_space_takes_top_subtitle),
         row(R.string.typing_spacebar_preview_title, R.string.typing_spacebar_preview_subtitle),

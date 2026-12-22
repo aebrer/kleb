@@ -5,13 +5,14 @@ package com.wasimaster.wmkeyboard.ime.undo
 */
 
 import android.content.Context
-import android.util.Log
 
 /**
  * Keyboard-start hook for the undo runtime, called from the IME service's
- * onCreate. Preloads the model on the runtime's worker when autocorrect is
- * enabled — with autocorrect off there are no swaps to judge, so no model is
- * held resident. Never blocks the start path.
+ * onCreate and on every settings emission that may change the effective
+ * model-undo state. Preloads the model on the runtime's worker only when
+ * both global autocorrect and the model-based undo preference are on —
+ * with either off there are no model judgments, so no model is held
+ * resident. Never blocks the start path.
  */
 object UndoBoot {
 
@@ -26,16 +27,49 @@ object UndoBoot {
     fun onImeStart(
         context: Context,
         autoCorrectionEnabled: Boolean,
+        modelUndoEnabled: Boolean = true,
         create: (Context) -> UndoModelRuntime = UndoModelRuntimes::create,
     ): UndoModelRuntime? {
         UndoDebugLog.init(context) // KLEB-DEBUG-LOG (remove with UndoDebugLog)
-        if (!autoCorrectionEnabled) {
-            UndoDebugLog.log(LlamaUndoModelRuntime.TAG, "autocorrect disabled; undo model not preloaded")
+        return update(context, autoCorrectionEnabled, modelUndoEnabled, create)
+    }
+
+    /**
+     * Reconciles [runtime] with the effective model-undo state
+     * ([autoCorrectionEnabled] && [modelUndoEnabled]): creates and preloads
+     * when effective-on and no runtime exists; unloads and clears the
+     * reference when effective-off. Repeated toggles and service recreation
+     * must not leave a stale runtime or two native owners racing — the
+     * reference is cleared before the old runtime's worker teardown runs,
+     * and the native side serializes load/commit/unload.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun update(
+        context: Context,
+        autoCorrectionEnabled: Boolean,
+        modelUndoEnabled: Boolean,
+        create: (Context) -> UndoModelRuntime = UndoModelRuntimes::create,
+    ): UndoModelRuntime? {
+        if (!autoCorrectionEnabled || !modelUndoEnabled) {
+            val old = runtime
+            if (old != null) {
+                runtime = null
+                UndoDebugLog.log(LlamaUndoModelRuntime.TAG, "model-undo disabled; unloading runtime")
+                old.unload()
+            }
             return null
         }
+        runtime?.let { return it }
         val rt = create(context)
         runtime = rt
         rt.preload()
         return rt
+    }
+
+    /** Drops the runtime without unloading (service teardown / test cleanup). */
+    @JvmStatic
+    fun reset() {
+        runtime = null
     }
 }

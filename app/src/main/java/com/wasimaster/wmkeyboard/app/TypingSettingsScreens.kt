@@ -359,6 +359,18 @@ internal fun TypingCorrectionsSettings(
                 default = SettingsDefaults.correction.enabled,
             ) { scope.launch { repository.setAutocorrect(it) } }
         }
+        // Model-based undo is its own switch, visible only while autocorrect
+        // is on — not a dependsOn row, so Show switched-off settings does not
+        // grey it in when autocorrect is off.
+        item(visible = autocorrectOn, waitsOnSetting = false) {
+            ToggleSetting(
+                R.string.typing_model_undo_title,
+                stringResource(R.string.typing_model_undo_subtitle),
+                settings.watch { it.correction.modelUndoEnabled },
+                info = stringResource(R.string.typing_model_undo_info),
+                default = SettingsDefaults.correction.modelUndoEnabled,
+            ) { scope.launch { repository.setModelUndoEnabled(it) } }
+        }
         // Rows that wait on the switch rather than vanish behind it, so Show
         // switched-off settings can grey them in with autocorrect off (#1112).
         dependsOn(autocorrectOn) {

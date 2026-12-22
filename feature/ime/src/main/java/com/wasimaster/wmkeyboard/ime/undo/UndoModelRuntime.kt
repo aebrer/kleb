@@ -39,4 +39,12 @@ interface UndoModelRuntime {
      * lifecycle.
      */
     fun preload() {}
+
+    /**
+     * Releases the loaded model. Implementations mark themselves not ready
+     * immediately and run native teardown on their own worker, serialized
+     * with load/inference. Default: no-op for runtimes without a model
+     * lifecycle.
+     */
+    fun unload() {}
 }

@@ -26,6 +26,8 @@
 #include <string.h>
 #include <time.h>
 
+#include <pthread.h>
+
 #include <llama.h>
 
 /* ---- llama.cpp C API resolved via dlsym (see header comment) ---- */
@@ -97,6 +99,18 @@ static struct kur_state g_st;
 static struct api g_api;
 static int g_loaded = 0;
 static int g_backend_started = 0;
+
+/* Serializes load/commit/unload across runtime instances: a replacement
+ * runtime runs on a different Kotlin worker, so worker confinement alone
+ * cannot stop a new load overlapping an old unload. Every JNI entry holds
+ * this for the whole call. */
+static pthread_mutex_t g_kur_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+/* RAII guard over g_kur_mutex (no C++ STL dependency in this NDK build). */
+struct kur_lock {
+    kur_lock() { pthread_mutex_lock(&g_kur_mutex); }
+    ~kur_lock() { pthread_mutex_unlock(&g_kur_mutex); }
+};
 
 /* Undo fires only above this no-over-yes logit margin. Calibrated 2026-12-13
  * as the single-objective argmin over 603 labeled rows (1 wrong of 603). */
@@ -345,6 +359,7 @@ extern "C" JNIEXPORT jdouble JNICALL
 Java_com_wasimaster_wmkeyboard_ime_undo_JniUndoNativeBridge_nativeLoad(JNIEnv* env, jclass /*cls*/,
                                                                   jstring path, jstring lora,
                                                                   jint n_ctx, jint n_threads) {
+    kur_lock lock;
     const char* p = env->GetStringUTFChars(path, nullptr);
     const char* lp = env->GetStringUTFChars(lora, nullptr);
     double cold_ms = 0.0;
@@ -358,6 +373,7 @@ Java_com_wasimaster_wmkeyboard_ime_undo_JniUndoNativeBridge_nativeLoad(JNIEnv* e
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_wasimaster_wmkeyboard_ime_undo_JniUndoNativeBridge_nativeCommit(JNIEnv* env, jclass /*cls*/,
                                                                     jstring prompt, jstring cand_a, jstring cand_b) {
+    kur_lock lock;
     const char* p = env->GetStringUTFChars(prompt, nullptr);
     const char* ca = env->GetStringUTFChars(cand_a, nullptr);
     const char* cb = env->GetStringUTFChars(cand_b, nullptr);
@@ -375,5 +391,6 @@ Java_com_wasimaster_wmkeyboard_ime_undo_JniUndoNativeBridge_nativeCommit(JNIEnv*
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_wasimaster_wmkeyboard_ime_undo_JniUndoNativeBridge_nativeUnload(JNIEnv* /*env*/, jclass /*cls*/) {
+    kur_lock lock;
     kur_unload();
 }

@@ -9,6 +9,7 @@ import java.io.File
 import java.io.InputStream
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The default llama.cpp-backed [UndoModelRuntime]: bundles the default weights
@@ -76,9 +77,15 @@ class LlamaUndoModelRuntime(
     override var isReady: Boolean = false
         private set
 
+    /** Bumped by [unload]; queued preload/inference work from an older
+     *  generation is discarded instead of loading or judging after disable. */
+    private val generation = AtomicInteger(0)
+
     /** Dispatches extraction + model load to the worker; never blocks the caller. */
     override fun preload() {
+        val gen = generation.get()
         worker.execute {
+            if (generation.get() != gen) return@execute // unloaded while queued
             try {
                 val reason = bridge.unavailableReason
                 if (reason != null) {
@@ -87,16 +94,40 @@ class LlamaUndoModelRuntime(
                 }
                 val path = extract(ASSET_NAME, MODEL_FILE_NAME, expectedModelBytes)
                 val adapterPath = extract(ADAPTER_ASSET_NAME, ADAPTER_FILE_NAME, expectedAdapterBytes)
+                if (generation.get() != gen) return@execute // unloaded mid-extract
                 val coldMs = bridge.loadModel(path, N_CTX, N_THREADS, adapterPath)
                 if (coldMs < 0) {
                     log("model load failed (cold load returned $coldMs)")
                     return@execute
                 }
+                if (generation.get() != gen) {
+                    // Unloaded while loading: release what just loaded, no smoke.
+                    bridge.unload()
+                    return@execute
+                }
                 isReady = true
                 log("model loaded (cold %.0f ms, n_ctx=%d, n_threads=%d)".format(coldMs, N_CTX, N_THREADS))
-                runSmokeInference()
+                if (generation.get() == gen) runSmokeInference()
             } catch (e: Throwable) {
                 log("preload failed: $e")
+            }
+        }
+    }
+
+    /**
+     * Marks not ready immediately, invalidates queued preload/inference, and
+     * unloads natively on the worker — serialized with load/inference, so a
+     * replacement runtime cannot overlap this one's teardown (the native
+     * side additionally serializes load/commit/unload with a mutex).
+     */
+    override fun unload() {
+        generation.incrementAndGet()
+        isReady = false
+        worker.execute {
+            try {
+                bridge.unload()
+            } catch (e: Throwable) {
+                log("unload failed: $e")
             }
         }
     }
@@ -109,8 +140,13 @@ class LlamaUndoModelRuntime(
      */
     override fun shouldUndo(typedWord: String, suggestedCorrection: String, prefix: String, suffix: String): Boolean {
         if (!isReady) return false
+        val gen = generation.get()
         return try {
-            worker.submit(Callable { evaluate(typedWord, suggestedCorrection, prefix, suffix) }).get()
+            worker.submit(Callable {
+                // Unloaded while this was queued: never commit after disable.
+                if (!isReady || generation.get() != gen) false
+                else evaluate(typedWord, suggestedCorrection, prefix, suffix)
+            }).get()
         } catch (e: Exception) {
             log("undo evaluation failed: $e")
             false

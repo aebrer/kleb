@@ -33,11 +33,15 @@ class LlamaUndoModelRuntimeTest {
         val prompts = mutableListOf<String>()
         val commitThreads = mutableListOf<String>()
         var commitCount = 0
+        var unloadCount = 0
+        val unloadThreads = mutableListOf<String>()
+        var loadLatch: java.util.concurrent.CountDownLatch? = null
 
         override fun loadModel(path: String, nCtx: Int, nThreads: Int, loraPath: String): Double {
             loadedPaths.add(path)
             loadedLoraPaths.add(loraPath)
             loadThreads.add(Thread.currentThread().name)
+            loadLatch?.await(10, java.util.concurrent.TimeUnit.SECONDS)
             return loadResult
         }
 
@@ -48,7 +52,10 @@ class LlamaUndoModelRuntimeTest {
             return result
         }
 
-        override fun unload() {}
+        override fun unload() {
+            unloadCount++
+            unloadThreads.add(Thread.currentThread().name)
+        }
     }
 
     private val logs = Collections.synchronizedList(mutableListOf<String>())
@@ -196,6 +203,39 @@ class LlamaUndoModelRuntimeTest {
         // Confinement: every judgment ran on the worker thread.
         assertTrue(bridge.commitThreads.isNotEmpty())
         assertTrue(bridge.commitThreads.all { it == LlamaUndoModelRuntime.WORKER_THREAD_NAME })
+    }
+
+    @Test
+    fun unloadClearsReadinessPreventsCommitsAndPermitsReload() {
+        val bridge = FakeBridge()
+        val rt = readyRuntime(bridge)
+        rt.unload()
+        assertFalse(rt.isReady)
+        assertTrue("unload never reached the bridge", awaitUntil { bridge.unloadCount >= 1 })
+        assertEquals(listOf(LlamaUndoModelRuntime.WORKER_THREAD_NAME), bridge.unloadThreads)
+        val before = bridge.commitCount
+        assertFalse(rt.shouldUndo("stoor", "store", "I went to the ", ""))
+        assertEquals(before, bridge.commitCount)
+        rt.preload()
+        assertTrue("reload never became ready; logs: $logs", awaitUntil { rt.isReady })
+        assertEquals(2, bridge.loadedPaths.size)
+    }
+
+    @Test
+    fun unloadDuringPendingLoadPreventsSmokeAndKeepsNotReady() {
+        val bridge = FakeBridge()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        bridge.loadLatch = latch
+        val rt = runtime(bridge)
+        rt.preload()
+        // Load is blocked inside the bridge; disable while it is pending.
+        assertTrue(awaitUntil { bridge.loadThreads.isNotEmpty() })
+        rt.unload()
+        assertFalse(rt.isReady)
+        latch.countDown()
+        assertTrue("unload after pending load never ran", awaitUntil { bridge.unloadCount >= 1 })
+        assertFalse(rt.isReady)
+        assertEquals("no smoke inference may run after disable", 0, bridge.commitCount)
     }
 
     @Test

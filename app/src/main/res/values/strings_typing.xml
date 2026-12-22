@@ -68,6 +68,10 @@
     <string name="typing_autocorrect_subtitle">Fix typos automatically when you press space</string>
     <string name="typing_autocorrect_info">When you press space, the keyboard compares the word you typed with the word list. If the word looks like a slip of a much more common word, the keyboard replaces it. The keyboard never corrects a word that you taught it. Autocorrect stays off in password fields. To turn it off for one language only, open that language in Languages &amp; layouts.</string>
 
+    <string name="typing_model_undo_title">Model-based undo</string>
+    <string name="typing_model_undo_subtitle">Use the on-device model to put back words autocorrect changed wrongly</string>
+    <string name="typing_model_undo_info">After autocorrect changes a word, the on-device model checks the change against the words around it and puts your spelling back when the change was wrong. Off, autocorrect still runs, but the model does not judge corrections and does not undo them. Backspace and the undo chip still work either way.</string>
+
     <string name="typing_autocorrect_confidence_title">Autocorrect confidence</string>
     <string name="typing_autocorrect_confidence_subtitle">How certain the keyboard must be before it corrects a word</string>
     <string name="typing_autocorrect_confidence_info">The keyboard corrects a word only when the best candidate scores higher than the second candidate by this factor. A low value corrects more typos, but it guesses wrong more often. A high value corrects only when the word is almost certain. Below 1.5 it also accepts words two letters away from what you typed, and at 1.0 it takes the best candidate whatever the second one scores. A word already in a dictionary is still left alone. The keyboard always applies a correction that two sources agree on.</string>

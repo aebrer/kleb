@@ -33,11 +33,17 @@ class LlamaUndoModelRuntimeTest {
         val prompts = mutableListOf<String>()
         val commitThreads = mutableListOf<String>()
         var commitCount = 0
+        var unloadCount = 0
+        val unloadThreads = mutableListOf<String>()
+        var loadLatch: java.util.concurrent.CountDownLatch? = null
+        var unloadLatch: java.util.concurrent.CountDownLatch? = null
+        var commitLatch: java.util.concurrent.CountDownLatch? = null
 
         override fun loadModel(path: String, nCtx: Int, nThreads: Int, loraPath: String): Double {
             loadedPaths.add(path)
             loadedLoraPaths.add(loraPath)
             loadThreads.add(Thread.currentThread().name)
+            loadLatch?.await(10, java.util.concurrent.TimeUnit.SECONDS)
             return loadResult
         }
 
@@ -45,10 +51,15 @@ class LlamaUndoModelRuntimeTest {
             prompts.add(prompt)
             commitThreads.add(Thread.currentThread().name)
             commitCount++
+            commitLatch?.await(10, java.util.concurrent.TimeUnit.SECONDS)
             return result
         }
 
-        override fun unload() {}
+        override fun unload() {
+            unloadCount++
+            unloadThreads.add(Thread.currentThread().name)
+            unloadLatch?.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        }
     }
 
     private val logs = Collections.synchronizedList(mutableListOf<String>())
@@ -196,6 +207,110 @@ class LlamaUndoModelRuntimeTest {
         // Confinement: every judgment ran on the worker thread.
         assertTrue(bridge.commitThreads.isNotEmpty())
         assertTrue(bridge.commitThreads.all { it == LlamaUndoModelRuntime.WORKER_THREAD_NAME })
+    }
+
+    @Test
+    fun unloadClearsReadinessPreventsCommitsAndPermitsReload() {
+        val bridge = FakeBridge()
+        val rt = readyRuntime(bridge)
+        rt.unload()
+        assertFalse(rt.isReady)
+        assertTrue("unload never reached the bridge", awaitUntil { bridge.unloadCount >= 1 })
+        assertEquals(listOf(LlamaUndoModelRuntime.WORKER_THREAD_NAME), bridge.unloadThreads)
+        val before = bridge.commitCount
+        assertFalse(rt.shouldUndo("stoor", "store", "I went to the ", ""))
+        assertEquals(before, bridge.commitCount)
+        rt.preload()
+        assertTrue("reload never became ready; logs: $logs", awaitUntil { rt.isReady })
+        assertEquals(2, bridge.loadedPaths.size)
+    }
+
+    @Test
+    fun unloadDuringPendingLoadPreventsSmokeAndKeepsNotReady() {
+        val bridge = FakeBridge()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        bridge.loadLatch = latch
+        val rt = runtime(bridge)
+        rt.preload()
+        // Load is blocked inside the bridge; disable while it is pending.
+        assertTrue(awaitUntil { bridge.loadThreads.isNotEmpty() })
+        rt.unload()
+        assertFalse(rt.isReady)
+        latch.countDown()
+        assertTrue("unload after pending load never ran", awaitUntil { bridge.unloadCount >= 1 })
+        assertFalse(rt.isReady)
+        assertEquals("no smoke inference may run after disable", 0, bridge.commitCount)
+    }
+
+    @Test
+    fun queuedPreloadAfterUnloadNeverLoadsOrSmokes() {
+        // First preload occupies the worker (blocked in loadModel); the
+        // second preload is still queued when unload() runs. Its start-of-task
+        // generation check must discard it: no second load, no smoke.
+        val bridge = FakeBridge()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        bridge.loadLatch = latch
+        val rt = runtime(bridge)
+        rt.preload()
+        assertTrue(awaitUntil { bridge.loadThreads.isNotEmpty() })
+        rt.preload() // queued behind the blocked load, never started
+        rt.unload()
+        latch.countDown()
+        assertTrue("unload after queued preload never ran", awaitUntil { bridge.unloadCount >= 1 })
+        // Give the queued preload task a chance to (wrongly) run.
+        Thread.sleep(200)
+        assertEquals("queued preload must not load a second time", 1, bridge.loadedPaths.size)
+        assertFalse(rt.isReady)
+        assertEquals("no smoke inference may run after disable", 0, bridge.commitCount)
+    }
+
+    @Test
+    fun queuedShouldUndoAfterUnloadNeverCommits() {
+        val bridge = FakeBridge()
+        val rt = readyRuntime(bridge)
+        val smokeCommits = bridge.commitCount
+        val latch = java.util.concurrent.CountDownLatch(1)
+        bridge.commitLatch = latch
+        // First evaluation occupies the worker, blocked in commit.
+        var firstResult: Boolean? = null
+        val first = Thread {
+            firstResult = rt.shouldUndo("stoor", "store", "I went to the ", "")
+        }.apply { isDaemon = true }
+        first.start()
+        assertTrue(awaitUntil { bridge.commitCount > smokeCommits })
+        // Second evaluation queues behind the blocked commit, then unload.
+        var secondResult: Boolean? = null
+        val second = Thread {
+            secondResult = rt.shouldUndo("stoor", "store", "I went to the ", "")
+        }.apply { isDaemon = true }
+        second.start()
+        Thread.sleep(300) // let the second Callable queue behind the blocked commit
+        rt.unload()
+        latch.countDown()
+        first.join(5000)
+        second.join(5000)
+        assertEquals("first (pre-unload) evaluation keeps its verdict", true, firstResult)
+        assertEquals("queued evaluation after unload must not commit", false, secondResult)
+        assertEquals("only the pre-unload evaluation may commit", smokeCommits + 1, bridge.commitCount)
+        assertTrue(awaitUntil { bridge.unloadCount >= 1 })
+    }
+
+    @Test
+    fun awaitTeardownBlocksUntilUnloadRuns() {
+        val bridge = FakeBridge()
+        val rt = readyRuntime(bridge)
+        val latch = java.util.concurrent.CountDownLatch(1)
+        bridge.unloadLatch = latch
+        rt.unload()
+        assertTrue(awaitUntil { bridge.unloadCount >= 1 }) // unload running, blocked
+        var awaited = false
+        val waiter = Thread { rt.awaitTeardown(); awaited = true }.apply { isDaemon = true }
+        waiter.start()
+        Thread.sleep(300)
+        assertFalse("awaitTeardown returned before unload finished", awaited)
+        latch.countDown()
+        waiter.join(5000)
+        assertTrue("awaitTeardown never returned", awaited)
     }
 
     @Test

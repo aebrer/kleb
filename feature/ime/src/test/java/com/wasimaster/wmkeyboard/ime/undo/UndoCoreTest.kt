@@ -12,6 +12,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The automatic undo glue: swap tracking, the boundary trigger contract
@@ -197,6 +199,104 @@ class UndoCoreTest {
         val (prefix, suffix) = UndoCore.splitAroundWord(window, 7, 3, 128)
         assertEquals("I said ", prefix)
         assertEquals(" the", suffix)
+    }
+
+    @Test
+    fun disabledDoesNotTrackOrCallTheModel() {
+        val runtime = FakeRuntime()
+        val cleared = mutableListOf<String>()
+        val core = UndoCore(
+            runtimeFor = { runtime },
+            probe = { _, _, _ -> UndoCore.ProbeOutcome.Context("ctx") },
+            revert = { _, _, _, _ -> true },
+            clearMark = { t, _, _ -> cleared.add(t); true },
+        )
+        core.setEnabled(false)
+        core.onCorrectionCommitted("stoor", "store", "before ")
+        core.onWordBoundary()
+        drainUntil({ runtime.calls >= 1 }, 300)
+        assertEquals(0, runtime.calls)
+        // Off-period mark cleanup is direct, not a verdict.
+        assertEquals(listOf("stoor"), cleared)
+    }
+
+    @Test
+    fun disablingClearsQueuedSwapsThroughMarkCleanup() {
+        val runtime = FakeRuntime()
+        val cleared = mutableListOf<String>()
+        val core = UndoCore(
+            runtimeFor = { runtime },
+            probe = { _, _, _ -> UndoCore.ProbeOutcome.Context("ctx") },
+            revert = { _, _, _, _ -> true },
+            clearMark = { t, _, _ -> cleared.add(t); true },
+        )
+        core.onCorrectionCommitted("stoor", "store", "before ")
+        core.onCorrectionCommitted("ot", "to", "before ")
+        core.setEnabled(false)
+        assertEquals(listOf("stoor", "ot"), cleared)
+        // Nothing left to judge after re-enable: the queue was cleared.
+        core.setEnabled(true)
+        core.onWordBoundary()
+        drainUntil({ runtime.calls >= 1 }, 300)
+        assertEquals(0, runtime.calls)
+    }
+
+    @Test
+    fun offPeriodSwapsAreNotRetainedForJudgmentAfterReEnable() {
+        val runtime = FakeRuntime()
+        val core = UndoCore(
+            runtimeFor = { runtime },
+            probe = { _, _, _ -> UndoCore.ProbeOutcome.Context("ctx") },
+            revert = { _, _, _, _ -> true },
+            clearMark = { _, _, _ -> true },
+        )
+        core.setEnabled(false)
+        core.onCorrectionCommitted("stoor", "store", "before ")
+        core.setEnabled(true)
+        core.onWordBoundary()
+        drainUntil({ runtime.calls >= 1 }, 300)
+        assertEquals(0, runtime.calls)
+        // A swap committed after re-enable judges normally.
+        core.onCorrectionCommitted("stoor", "store", "before ")
+        core.onWordBoundary()
+        drainUntil(condition = { runtime.calls >= 1 })
+        assertEquals(1, runtime.calls)
+    }
+
+    @Test
+    fun inFlightVerdictIsIgnoredAfterDisable() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val runtime = object : UndoModelRuntime {
+            override val isReady = true
+            override fun shouldUndo(typedWord: String, suggestedCorrection: String, prefix: String, suffix: String): Boolean {
+                entered.countDown()
+                release.await(5, TimeUnit.SECONDS)
+                return true
+            }
+        }
+        var reverted = false
+        val core = UndoCore(
+            runtimeFor = { runtime },
+            probe = { _, _, _ -> UndoCore.ProbeOutcome.Context("ctx") },
+            revert = { _, _, _, _ -> reverted = true; true },
+            clearMark = { _, _, _ -> true },
+        )
+        core.onCorrectionCommitted("stoor", "store", "before ")
+        core.onWordBoundary()
+        assertTrue(entered.await(3, TimeUnit.SECONDS))
+        // The verdict is still blocked in flight across off -> on. Re-commit
+        // the identical swap after re-enabling so the pending lookup would
+        // find a live entry: only the generation check (not !enabled, and
+        // not the queue clear on disable) can drop the late verdict.
+        core.setEnabled(false)
+        core.setEnabled(true)
+        core.onCorrectionCommitted("stoor", "store", "before ")
+        release.countDown()
+        shadowOf(Looper.getMainLooper()).idle()
+        Thread.sleep(100)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("late verdict must not revert after off -> on", false, reverted)
     }
 
     @Test

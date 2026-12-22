@@ -39,4 +39,27 @@ interface UndoModelRuntime {
      * lifecycle.
      */
     fun preload() {}
+
+    /**
+     * Releases the loaded model. Implementations mark themselves not ready
+     * immediately and run native teardown on their own worker, serialized
+     * with load/inference. Default: no-op for runtimes without a model
+     * lifecycle.
+     */
+    fun unload() {}
+
+    /**
+     * Blocks until the teardown enqueued by the most recent [unload] has
+     * run on the runtime's worker. [UndoBoot] awaits this before creating
+     * a replacement runtime, so a replacement preload can never race the
+     * old runtime's native unload. No-op when no unload is pending.
+     */
+    fun awaitTeardown() {}
+
+    /**
+     * Whether teardown enqueued by the most recent [unload] is still
+     * running. [UndoBoot] uses this to defer replacement creation off the
+     * calling thread instead of blocking it. Default: no pending teardown.
+     */
+    fun hasPendingTeardown(): Boolean = false
 }

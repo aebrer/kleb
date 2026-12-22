@@ -3614,6 +3614,15 @@ data class AutocorrectSettings(
      * switched-off languages are stored, so a language added later corrects.
      */
     val offLanguages: Set<String> = emptySet(),
+    /**
+     * Whether kleb's on-device model judges committed swaps and may
+     * automatically restore the typed word. Independent of [enabled] and of
+     * the manual undo switches: off, autocorrect still runs but no model
+     * judgment, queue or automatic revert happens. Defaults to on so the
+     * shipped behavior is preserved; per-language [offLanguages] do not
+     * control it.
+     */
+    val modelUndoEnabled: Boolean = true,
 ) {
     /** Whether a word typed in [languageId] may be replaced on commit. */
     fun enabledFor(languageId: String): Boolean = enabled && languageId !in offLanguages
@@ -14195,6 +14204,7 @@ class SettingsRepository(private val context: Context) {
         private val AUTOCORRECT_ON_EMOJI = booleanPreferencesKey("autocorrect_on_emoji")
         private val AUTOCORRECT_IN_ADDRESS_FIELDS = booleanPreferencesKey("autocorrect_in_address_fields")
         private val AUTOCORRECT_OFF_LANGS = stringSetPreferencesKey("autocorrect_off_langs")
+        private val MODEL_UNDO_ENABLED = booleanPreferencesKey("model_undo_enabled")
         private val DICTIONARY_CAPITALS = booleanPreferencesKey("dictionary_capitals")
         private val AUTO_CAPITALIZE = booleanPreferencesKey("auto_capitalize")
         private val AUTO_CAPITALIZE_WORDS = booleanPreferencesKey("auto_capitalize_words")
@@ -16834,6 +16844,7 @@ class SettingsRepository(private val context: Context) {
             inAddressFields = p[AUTOCORRECT_IN_ADDRESS_FIELDS] ?: defaults.correction.inAddressFields,
             dictionaryCapitals = p[DICTIONARY_CAPITALS] ?: defaults.correction.dictionaryCapitals,
             offLanguages = p[AUTOCORRECT_OFF_LANGS] ?: defaults.correction.offLanguages,
+            modelUndoEnabled = p[MODEL_UNDO_ENABLED] ?: defaults.correction.modelUndoEnabled,
         )
 
     private fun readAutoText(p: Preferences, defaults: KeyboardSettings) =
@@ -25821,6 +25832,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAutocorrect(value: Boolean) =
         editPrefs { it[AUTOCORRECT] = value }
+
+    /** kleb model-based undo only; never touches [AUTOCORRECT] or per-language settings. */
+    suspend fun setModelUndoEnabled(value: Boolean) =
+        editPrefs { it[MODEL_UNDO_ENABLED] = value }
 
     /**
      * Turn autocorrect on or off for one language (#802). Only the

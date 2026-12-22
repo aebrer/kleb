@@ -38,6 +38,9 @@ class UndoCore(
     private val probe: (typed: String, corrected: String, before: String?) -> ProbeOutcome,
     private val revert: (typed: String, corrected: String, undo: Boolean, before: String?) -> Boolean,
     private val mainHandler: Handler = Handler(Looper.getMainLooper()),
+    /** Non-model mark cleanup used while disabled: clears the correction
+     *  mark only — no judgment, no typed-word restoration. Null: no cleanup. */
+    private val clearMark: ((typed: String, corrected: String, before: String?) -> Boolean)? = null,
 ) {
 
     /** What the field says about a pending swap at a word boundary. */
@@ -98,6 +101,9 @@ class UndoCore(
     }
 
     private val pending = ArrayDeque<Pending>()
+    /** Swaps committed while disabled: held only for non-model mark cleanup
+     *  at the next boundary, never for judgment, and discarded on re-enable. */
+    private val offQueue = ArrayDeque<Pending>()
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "kleb-undo-core").apply { isDaemon = true }
     }
@@ -105,12 +111,51 @@ class UndoCore(
     @Volatile
     private var evaluating = false
 
+    /** Effective model-undo state (autocorrect && model preference). */
+    @Volatile
+    var enabled: Boolean = true
+        private set
+
+    /** Bumped on every enable/disable transition: verdicts evaluated under
+     *  an older generation are dropped before they touch the field. */
+    private var generation = 0
+
+    /**
+     * Main thread. Turns model judgment on or off. Disabling clears the
+     * pending queue (draining marks through the non-model [clearMark] path)
+     * and invalidates any in-flight verdict; enabling starts with a clean
+     * queue — off-period swaps are never judged after re-enable.
+     */
+    fun setEnabled(enabled: Boolean) {
+        if (enabled == this.enabled) return
+        this.enabled = enabled
+        generation++
+        if (!enabled) {
+            val drained = pending.toList()
+            pending.clear()
+            offQueue.clear()
+            if (clearMark != null) {
+                for (p in drained) clearMark(p.typed, p.corrected, p.before)
+            }
+            UndoDebugLog.log(TAG, "model-undo disabled; pending cleared (${drained.size} drained)")
+        } else {
+            pending.clear()
+            offQueue.clear()
+            UndoDebugLog.log(TAG, "model-undo enabled; starting with a clean queue")
+        }
+    }
+
     /** Main thread. Records one committed autocorrect swap for later judgment.
      *  [before] is the field text in front of the word at commit time — the
      *  anchor both verdict paths rewrite against, independent of whether the
      *  undo chip's own gate recorded the swap. */
     fun onCorrectionCommitted(typed: String, corrected: String?, before: String?) {
         if (corrected == null || corrected.equals(typed, ignoreCase = true)) return
+        if (!enabled) {
+            offQueue.addLast(Pending(typed, corrected, before))
+            while (offQueue.size > MAX_PENDING) offQueue.removeFirst()
+            return
+        }
         UndoDebugLog.log(TAG, "tracked: \"$typed\" -> \"$corrected\" before=[$before]")
         pending.addLast(Pending(typed, corrected, before))
         while (pending.size > MAX_PENDING) pending.removeFirst()
@@ -118,6 +163,13 @@ class UndoCore(
 
     /** Main thread, at a word boundary (space or punctuation commit). */
     fun onWordBoundary() {
+        if (!enabled) {
+            // Non-model cleanup only: clear the oldest off-period mark, no
+            // probe, no model call, no typed-word restoration.
+            val p = offQueue.removeFirstOrNull() ?: return
+            clearMark?.invoke(p.typed, p.corrected, p.before)
+            return
+        }
         if (evaluating) return
         val p = pending.firstOrNull() ?: return
         val rt = runtimeFor()
@@ -138,7 +190,13 @@ class UndoCore(
             }
             is ProbeOutcome.Context -> {
                 evaluating = true
+                val gen = generation
                 executor.execute {
+                    if (!enabled || gen != generation) {
+                        // Disabled (or re-enabled) while queued: no model call.
+                        mainHandler.post { evaluating = false }
+                        return@execute
+                    }
                     // Judgment is in-situ: the window with each candidate
                     // embedded at its swap position, suffix included (the
                     // words behind the swap are what expose a wrong one).
@@ -160,6 +218,7 @@ class UndoCore(
                     UndoDebugLog.log(TAG, "eval: \"${p.typed}\" -> \"${p.corrected}\" verdict=$undo pre=[$prefix] post=[$suffix]")
                     mainHandler.post {
                         evaluating = false
+                        if (!enabled || gen != generation) return@post // late verdict after disable: discard
                         val idx = pending.indexOfFirst { it.typed == p.typed && it.corrected == p.corrected }
                         if (idx < 0) return@post // retired meanwhile: user got there first
                         if (revert(p.typed, p.corrected, undo, p.before)) {

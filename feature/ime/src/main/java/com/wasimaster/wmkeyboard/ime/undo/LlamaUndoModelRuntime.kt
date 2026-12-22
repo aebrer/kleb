@@ -114,22 +114,37 @@ class LlamaUndoModelRuntime(
         }
     }
 
+    /** Completed by the worker task enqueued by the latest [unload]. */
+    @Volatile
+    private var unloadDone: java.util.concurrent.CountDownLatch? = null
+
     /**
      * Marks not ready immediately, invalidates queued preload/inference, and
-     * unloads natively on the worker — serialized with load/inference, so a
-     * replacement runtime cannot overlap this one's teardown (the native
-     * side additionally serializes load/commit/unload with a mutex).
+     * unloads natively on the worker — serialized with load/inference. The
+     * native side additionally serializes load/commit/unload with a mutex,
+     * but the mutex does not order a replacement load before this unload;
+     * callers that replace this runtime must [awaitTeardown] first.
      */
     override fun unload() {
         generation.incrementAndGet()
         isReady = false
+        val done = java.util.concurrent.CountDownLatch(1)
+        unloadDone = done
         worker.execute {
             try {
                 bridge.unload()
             } catch (e: Throwable) {
                 log("unload failed: $e")
+            } finally {
+                done.countDown()
             }
         }
+    }
+
+    override fun awaitTeardown() {
+        // Never wait on ourselves: the worker runs the teardown task.
+        if (Thread.currentThread().name == WORKER_THREAD_NAME) return
+        unloadDone?.await()
     }
 
     /**

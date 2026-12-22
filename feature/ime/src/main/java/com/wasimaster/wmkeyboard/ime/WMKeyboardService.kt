@@ -5,6 +5,8 @@ import com.wasimaster.wmkeyboard.core.settings.fiatRateProviders
 import com.wasimaster.wmkeyboard.ime.undo.UndoBoot
 import com.wasimaster.wmkeyboard.ime.undo.UndoCore
 import com.wasimaster.wmkeyboard.ime.undo.UndoDebugLog
+import com.wasimaster.wmkeyboard.ime.undo.UndoModelRuntime
+import com.wasimaster.wmkeyboard.ime.undo.UndoModelRuntimes
 import com.wasimaster.wmkeyboard.core.settings.cryptoRateProviders
 import com.wasimaster.wmkeyboard.core.tools.AppNames as ChipAppNames
 import com.wasimaster.wmkeyboard.core.tools.NoRateProviderException
@@ -3417,6 +3419,22 @@ open class WMKeyboardService : InputMethodService() {
         clearMark = ::clearCorrectionMark,
     )
 
+    /**
+     * kleb: the sole wiring between a settings emission and the model-undo
+     * subsystems — effective state is global autocorrect AND the
+     * model-based undo preference; the runtime is preloaded/unloaded and
+     * the core's enabled state follows. Called from the
+     * `settingsRepository.settings` collector in `onCreate`.
+     */
+    internal fun reconcileModelUndo(
+        s: KeyboardSettings,
+        create: (Context) -> UndoModelRuntime = UndoModelRuntimes::create,
+    ) {
+        val effective = s.correction.enabled && s.correction.modelUndoEnabled
+        UndoBoot.update(this, s.correction.enabled, s.correction.modelUndoEnabled, create)
+        klebUndo.setEnabled(effective)
+    }
+
     /** How much field text kleb hands the model as context at a word boundary. */
     private val KLEB_UNDO_CONTEXT_CHARS = 128
 
@@ -6151,9 +6169,7 @@ open class WMKeyboardService : InputMethodService() {
                 // model-based undo preference. Reconciles the runtime
                 // (preload on, unload off) and the core's disabled state on
                 // every emission, including mid-session toggles.
-                val effective = s.correction.enabled && s.correction.modelUndoEnabled
-                UndoBoot.update(this@WMKeyboardService, s.correction.enabled, s.correction.modelUndoEnabled)
-                klebUndo.setEnabled(effective)
+                reconcileModelUndo(s)
             }
         }
         // The shade's buttons reach the keyboard through this, and only while

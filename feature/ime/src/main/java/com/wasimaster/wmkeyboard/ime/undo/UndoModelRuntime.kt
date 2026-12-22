@@ -47,4 +47,12 @@ interface UndoModelRuntime {
      * lifecycle.
      */
     fun unload() {}
+
+    /**
+     * Blocks until the teardown enqueued by the most recent [unload] has
+     * run on the runtime's worker. [UndoBoot] awaits this before creating
+     * a replacement runtime, so a replacement preload can never race the
+     * old runtime's native unload. No-op when no unload is pending.
+     */
+    fun awaitTeardown() {}
 }

@@ -21,6 +21,11 @@ object UndoBoot {
     var runtime: UndoModelRuntime? = null
         private set
 
+    /** Runtime whose async native unload is still in flight; a replacement
+     *  must not preload until [UndoModelRuntime.awaitTeardown] on it returns. */
+    @Volatile
+    private var tearingDown: UndoModelRuntime? = null
+
     /** Returns the preloaded runtime, or null when the guard skipped it. */
     @JvmStatic
     @JvmOverloads
@@ -41,7 +46,10 @@ object UndoBoot {
      * reference when effective-off. Repeated toggles and service recreation
      * must not leave a stale runtime or two native owners racing — the
      * reference is cleared before the old runtime's worker teardown runs,
-     * and the native side serializes load/commit/unload.
+     * and re-enabling awaits that teardown before creating a replacement,
+     * so the replacement's load cannot win the race against the old
+     * runtime's queued native unload (the native mutex serializes calls
+     * but does not order them).
      */
     @JvmStatic
     @JvmOverloads
@@ -55,12 +63,21 @@ object UndoBoot {
             val old = runtime
             if (old != null) {
                 runtime = null
+                tearingDown = old
                 UndoDebugLog.log(LlamaUndoModelRuntime.TAG, "model-undo disabled; unloading runtime")
                 old.unload()
             }
             return null
         }
         runtime?.let { return it }
+        tearingDown?.let { pending ->
+            // The old runtime's native unload is still queued on its worker.
+            // A replacement preload must not start until it has run, or the
+            // new load can succeed against the still-loaded model and the
+            // queued unload then frees it underneath the new runtime.
+            pending.awaitTeardown()
+            tearingDown = null
+        }
         val rt = create(context)
         runtime = rt
         rt.preload()
@@ -71,5 +88,6 @@ object UndoBoot {
     @JvmStatic
     fun reset() {
         runtime = null
+        tearingDown = null
     }
 }

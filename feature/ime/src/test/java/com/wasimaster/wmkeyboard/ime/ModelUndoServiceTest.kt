@@ -9,20 +9,59 @@ import com.wasimaster.wmkeyboard.core.settings.AutocorrectSettings
 import com.wasimaster.wmkeyboard.core.settings.KeyboardSettings
 import com.wasimaster.wmkeyboard.core.settings.SuggestionStripSettings
 import com.wasimaster.wmkeyboard.core.transliteration.BengaliPhoneticIndex
+import com.wasimaster.wmkeyboard.ime.undo.UndoBoot
+import com.wasimaster.wmkeyboard.ime.undo.UndoModelRuntime
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import android.os.Looper
 
 /**
  * Model-based undo off, autocorrect on: ordinary corrections still occur,
- * the model layer is disabled (no judgment queue, no automatic revert),
- * off-period marks take the non-model cleanup path, and manual chip undo
- * still works. Modeled on [UndoChipChainTest]'s harness.
+ * the model layer is disabled (no runtime, no judgment, no automatic
+ * revert), and manual chip undo still works. Re-enabling through the same
+ * production seam restores model judgment. The seam is
+ * [WMKeyboardService.reconcileModelUndo] — the collector's handler — not a
+ * reflective `setEnabled` call, so the effective-state derivation
+ * (`autocorrect && modelUndoEnabled`) and the `UndoBoot.update` wiring are
+ * what these tests exercise. Modeled on [UndoChipChainTest]'s harness.
  */
 @RunWith(RobolectricTestRunner::class)
 class ModelUndoServiceTest {
+
+    private class FakeRuntime(
+        var verdict: Boolean = true,
+    ) : UndoModelRuntime {
+        override var isReady: Boolean = false
+        var calls = 0
+        var preloadCalled = false
+        var unloadCalled = false
+        override fun shouldUndo(typedWord: String, suggestedCorrection: String, prefix: String, suffix: String): Boolean {
+            calls++
+            return verdict
+        }
+        override fun preload() {
+            preloadCalled = true
+            isReady = true
+        }
+        override fun unload() {
+            unloadCalled = true
+            isReady = false
+        }
+    }
+
+    private fun settings(modelUndoEnabled: Boolean) = KeyboardSettings(
+        learnFromTyping = false,
+        correction = AutocorrectSettings(enabled = true, modelUndoEnabled = modelUndoEnabled),
+        suggestionStrip = SuggestionStripSettings(undoChipObviousness = 1f),
+    )
 
     private fun engine() = SuggestionEngine(
         Trie().apply {
@@ -47,23 +86,11 @@ class ModelUndoServiceTest {
         seedState(
             service,
             glideReadyState(
-                settings = KeyboardSettings(
-                    learnFromTyping = false,
-                    correction = AutocorrectSettings(enabled = true, modelUndoEnabled = false),
-                    suggestionStrip = SuggestionStripSettings(undoChipObviousness = 1f),
-                ),
+                settings = settings(modelUndoEnabled = false),
                 fieldNoSuggestions = false,
             ),
         )
-        setModelUndoEnabled(service, false)
         return service
-    }
-
-    private fun setModelUndoEnabled(service: WMKeyboardService, enabled: Boolean) {
-        val undoField = WMKeyboardService::class.java.getDeclaredField("klebUndo")
-        undoField.isAccessible = true
-        val core = undoField.get(service)
-        core.javaClass.getMethod("setEnabled", java.lang.Boolean.TYPE).invoke(core, enabled)
     }
 
     private fun coreEnabled(service: WMKeyboardService): Boolean {
@@ -97,18 +124,43 @@ class ModelUndoServiceTest {
         service.onRevisionSuggestionTapped()
     }
 
+    private fun waitForText(editor: RecordingEditor, expected: String, timeoutMs: Long = 3000) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline && editor.text.toString() != expected) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(expected, editor.text.toString())
+    }
+
+    @After
+    fun cleanup() {
+        UndoBoot.reset()
+    }
+
     @Test
     fun `autocorrect still runs and manual chip undo works with model undo off`() {
         val editor = RecordingEditor()
         val service = keyboard(editor)
+        var createCalls = 0
+        val fake = FakeRuntime()
+        // Production seam, autocorrect on + model undo off: no runtime is
+        // created and the core is disabled.
+        service.reconcileModelUndo(settings(modelUndoEnabled = false)) { createCalls++; fake }
         assertFalse(coreEnabled(service))
+        assertNull(UndoBoot.runtime)
+        assertEquals(0, createCalls)
 
         typeWords(service, "teh adn")
         // Corrections happened despite the model layer being off...
         assertEquals("the and ", editor.text.toString())
         assertEquals(listOf("teh", "adn"), chain(service))
-        // ...and no automatic revert fired: the corrections stand.
+        // ...and no automatic revert fired: the corrections stand, the
+        // model was never consulted, and no runtime was installed.
         assertEquals("the and ", editor.text.toString())
+        assertEquals(0, fake.calls)
+        assertNull(UndoBoot.runtime)
 
         // Manual chip undo still restores the typed words.
         tapUndo(service)
@@ -118,13 +170,27 @@ class ModelUndoServiceTest {
     }
 
     @Test
-    fun `re-enabling model undo leaves autocorrect unchanged`() {
+    fun `re-enabling through the settings seam restores model judgment`() {
         val editor = RecordingEditor()
         val service = keyboard(editor)
-        setModelUndoEnabled(service, true)
-        assertEquals(true, coreEnabled(service))
-        typeWords(service, "teh")
-        assertEquals("the ", editor.text.toString())
-        assertEquals(listOf("teh"), chain(service))
+        val fake = FakeRuntime(verdict = true)
+        // Off first: autocorrect runs, model layer disabled.
+        service.reconcileModelUndo(settings(modelUndoEnabled = false)) { fake }
+        assertFalse(coreEnabled(service))
+        assertNull(UndoBoot.runtime)
+
+        // Re-enable via the same seam, autocorrect setting unchanged: the
+        // runtime is installed and preloaded, the core flips on.
+        service.reconcileModelUndo(settings(modelUndoEnabled = true)) { fake }
+        assertTrue(coreEnabled(service))
+        assertSame(fake, UndoBoot.runtime)
+        assertTrue(fake.preloadCalled)
+        assertTrue(service.uiState.value.settings.correction.enabled)
+
+        // A new swap is judged by the model; the "undo" verdict restores
+        // the typed word automatically at the next boundary.
+        typeWords(service, "teh adn")
+        waitForText(editor, "teh and ")
+        assertEquals(1, fake.calls)
     }
 }

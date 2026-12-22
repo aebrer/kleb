@@ -285,16 +285,16 @@ class UndoCoreTest {
         core.onCorrectionCommitted("stoor", "store", "before ")
         core.onWordBoundary()
         assertTrue(entered.await(3, TimeUnit.SECONDS))
+        // The verdict is still blocked in flight across off -> on, so only
+        // the generation check (not the !enabled check) can drop it when it
+        // finally lands after re-enabling.
         core.setEnabled(false)
+        core.setEnabled(true)
         release.countDown()
         shadowOf(Looper.getMainLooper()).idle()
         Thread.sleep(100)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("late verdict must not revert after disable", false, reverted)
-        // And after off -> on, the same late verdict still must not apply.
-        core.setEnabled(true)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(false, reverted)
+        assertEquals("late verdict must not revert after off -> on", false, reverted)
     }
 
     @Test
